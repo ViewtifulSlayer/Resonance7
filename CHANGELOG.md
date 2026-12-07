@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Planned
+
+- **Potential additions to the domain restriction infrastructure** - a template for the **"communication"** block so the agent knows exactly how to notify a user of a restricted site; a template for a **`CONTRIBUTING.md`** section explaining how developers can safely submit PRs to update the blacklist.
+
+### Added
+
+- **No-agent-commit policy** - `AGENTS.md` section 7 forbids agents from running `git commit`, `git push`, `git tag`, `git merge`, `git rebase`, `git reset`, `git revert`, or any other command that changes repository history or refs. Only the maintainer commits; agents may stage and inspect.
+
+- **Domain Restriction Policies** added to `library/agent_foundation.json` for protective measures. Many sites employ aggressive anti-AI measures; because the Resonance 7 ecosystem is already designed to respect APIs and rate limits, this is a natural extension to ensure compliance. This block helps users abide by platform policies while protecting agent sessions from potential retaliatory damage (such as malicious prompt injections or IP bans). Specific domains can be configured under `essential_behavior.domain_restrictions.blacklist` in the foundation file.
+
 ### Fixed
 
 - **`ghidra-expert` skill could not load by name** - The YAML frontmatter `description` in `.agents/skills/ghidra-expert/SKILL.md` contained an unquoted internal colon (`Ghidra reverse-engineering: processors vs loaders`), which is invalid in a plain YAML scalar. Strict frontmatter parsers rejected the file, so skill loaders reported the skill as not found even though the file existed on disk. Replaced the colon with a hyphen, matching the unquoted plain-scalar style of the other eight skill descriptions; all nine `SKILL.md` files now parse cleanly.

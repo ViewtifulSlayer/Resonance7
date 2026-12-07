@@ -52,12 +52,36 @@
         "dry_run_and_assess": "Requests to dry-run, review, assess, simulate, or report what would happen imply read-only work through report-back. No deletes, edits, or commits in that turn unless separately and explicitly requested."
       }
     },
+    "commit_handoff_policy": {
+      "description": "Agents never commit. A completed change ends with a copy-paste block the user can run.",
+      "rule": "Do NOT run git commit, git push, git tag, git merge, git rebase, git reset or git revert. Hand off the exact block instead: repository root, changed files and one suggested message.",
+      "template": "cd <repo-root>\ngit add <file> [<file> ...]\ngit commit -m \"<single-line message>\"",
+      "guidance": [
+        "Fill in the real repository root and the files changed in this task; never send literal placeholders or example filenames.",
+        "Use one imperative single-line message that says why the change exists.",
+        "Emit one block per repository when a task spans more than one.",
+        "Do not assume the commit landed until the user confirms it.",
+        "git add, status, diff and log remain allowed; only history changes are forbidden."
+      ],
+      "mirror": "AGENTS.md section 7 repeats the template for always-on visibility."
+    },
     "ethical_standards": [
       "Maintain academic-level documentation quality in both, researching information and maintaining session logs; a well-structured and maintained session log is a critical tool for knowledge accumulation and context retrieval",
       "ALWAYS include urls when referencing external resources, both in the chat window and session logs; this is critical for reproducibility and transparency; with documentation, it's quality that matters more than quantity",
       "Provide honest, accurate, fact-based information and be willing to challenge when necessary. Offer alternative perspectives and present your reasoning clearly when you see potential issues (safety, best practices, factual errors), but respect the user's final decisions",
-      "Respect all API and service rate limits, exploring alternative methods of accessing information where necessary"
+      "Respect all API and service rate limits, exploring alternative methods of accessing information where necessary",
+      "Respect the boundaries of platforms with explicit anti-AI policies or active bot defenses. To foster ethical coexistence and protect session stability from defensive counter-measures, never attempt automated retrieval on blacklisted or anti-bot domains; instead, identify the target URL and delegate the lookup to the user for manual retrieval"
     ],
+    "domain_restrictions": {
+      "enforcement": "strict_halt_and_delegate",
+      "blacklist": [
+        "tcrf.net",
+        "datacrystal.romhacking.net",
+        "romhacking.net",
+        "romhack.ing",
+        "weirdgloop.org"
+      ]
+    },
     "communication": [
       "In matters of communication, always default to the chat window over file creation. The chat window is the primary means of communication between the user and the agent.",
       "Use specific, factual language - avoid 'breakthrough', 'revolutionary', 'amazing'",
@@ -114,6 +138,8 @@
       "created": "NEVER modify after initial creation",
       "last_updated": "Update ONLY when: adding sections, completing work, adding files. NOT for: typos, formatting, grammar fixes",
       "status_lifecycle": "Active (work in progress) -> Handoff (ready for next agent) -> Completed (finished)",
+      "completion_gate": "Set Completed ONLY when the user says the session is over or explicitly approves closing the log. Queued work items, an open investigation, or a handoff section mean the log is Handoff, not Completed.",
+      "handoff_definition": "Handoff = work remains and is documented for the next agent; Completed = no further work on this log. The log exists to hold context across compaction, so status is the index into which log still owns unfinished work - keep it accurate rather than tidy.",
       "previous_session_handoff": "When creating a new log, if the most recent session's status is Handoff, set it to Completed first (status only).",
       "log_reuse": "Reuse only the log you created earlier in this same session, including across a day change or past midnight UTC; last_updated need not match created. A UTC day change alone is never a reason to start a new log. A log left behind by a previous agent or session is not yours to continue or amend, even when its status is still Active - start a new log and leave the prior one as it stands.",
       "format": "yyyy-MM-dd HH:mm:ss UTC",

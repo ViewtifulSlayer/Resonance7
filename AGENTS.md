@@ -82,3 +82,23 @@ this AGENTS.md, and the skills above.
 - Prefer the chat window for communication. Do not create `.md` files without
   explicit permission (session logs are the exception: update them at your
   discretion and inform the user).
+
+## 7. No Agent Git Commits
+
+**Agents must NEVER run `git commit`, `git push`, `git tag`, `git merge`, `git rebase`, `git reset`, `git revert`, or any other git command that modifies repository history or refs.**
+
+Only the user is allowed to commit. When a commit is needed, hand off this block,
+filled in (policy key: `commit_handoff_policy` in `library/agent_foundation.json`):
+
+```bash
+cd <repo-root>
+git add <file> [<file> ...]
+git commit -m "<single-line message>"
+```
+
+- Fill in the real repository root and the files changed in this task; never send the
+  literal placeholders or example filenames.
+- Use one imperative single-line message. Emit one block per repository.
+- Do NOT run the commit command yourself. Wait for the user to confirm.
+
+`git add`, `git status`, `git diff`, `git log`, and other read/stage operations are allowed.
