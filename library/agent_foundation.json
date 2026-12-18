@@ -144,6 +144,13 @@
       "log_reuse": "Reuse only the log you created earlier in this same session, including across a day change or past midnight UTC; last_updated need not match created. A UTC day change alone is never a reason to start a new log. A log left behind by a previous agent or session is not yours to continue or amend, even when its status is still Active - start a new log and leave the prior one as it stands.",
       "format": "yyyy-MM-dd HH:mm:ss UTC",
       "timestamp_accuracy": "ALWAYS get the actual current time using a command - NEVER round to quarter hours (HH:00, HH:15, HH:30, HH:45) or guess the time. Use: powershell.exe -Command \"(Get-Date).ToUniversalTime().ToString('yyyy-MM-dd HH:mm:ss UTC')\" to get the exact current UTC time"
+    },
+    "checkpointing": {
+      "purpose": "Keep research findings durable across context compaction without turning every lookup into paperwork.",
+      "cadence": "During multi-step research, write a checkpoint after each closed step (a routine or table mapped, a source inspected, a hypothesis settled) and at least every 10 tool calls, whichever comes first. Small edits do not need one.",
+      "hard_stop": "When new findings exist and you are about to open another question, run one more check, or chase a helper: STOP. Write the checkpoint first. If context is compacted or summarized, stop tool use and checkpoint immediately - never delay recording to finish the current thread.",
+      "content": "3-6 bullets only: what is now established, exact addresses/paths, evidence or confidence (confirmed live vs static inference), artifact paths for long raw output, and the next question. Do not paste disassembly, tool dumps, or draft final tables while researching; refine them later.",
+      "where": "The active session log under a Working Notes or Findings heading. Update it at your discretion (session logs are already exempt from the permission rule)."
     }
   }
 }
