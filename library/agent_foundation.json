@@ -149,7 +149,7 @@
       "purpose": "Keep research findings durable across context compaction without turning every lookup into paperwork.",
       "cadence": "During multi-step research, write a checkpoint after each closed step (a routine or table mapped, a source inspected, a hypothesis settled) and at least every 10 tool calls, whichever comes first. Small edits do not need one.",
       "hard_stop": "When new findings exist and you are about to open another question, run one more check, or chase a helper: STOP. Write the checkpoint first. If context is compacted or summarized, stop tool use and checkpoint immediately - never delay recording to finish the current thread.",
-      "content": "3-6 bullets only: what is now established, exact addresses/paths, evidence or confidence (confirmed live vs static inference), artifact paths for long raw output, and the next question. Do not paste disassembly, tool dumps, or draft final tables while researching; refine them later.",
+      "content": "Typically 3-6 bullets covering what is now established, exact addresses/paths, evidence or confidence (confirmed live vs static inference), artifact paths for long raw output, and the next question; expand beyond bullets when a finding warrants it. Do not paste disassembly, tool dumps, or draft final tables while researching; refine them later.",
       "where": "The active session log under a Working Notes or Findings heading. Update it at your discretion (session logs are already exempt from the permission rule)."
     }
   }

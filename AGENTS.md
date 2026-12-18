@@ -52,7 +52,18 @@ Session logs live in `library/sessions/current/` (lifecycle: current -> recent
 -> archived). Create/update them per `library/templates/session_template.md`
 and the `session_logging` rules in `library/agent_foundation.json`.
 
-Checkpoint findings to the active session log as you go, before opening the next question; see `session_logging.checkpointing` in `library/agent_foundation.json`.
+**Checkpointing (non-negotiable).** Context can be compacted or lost at any
+moment; anything not in the session log is gone. The log is your memory, not
+paperwork. After each closed step (a probe run, a file batch read, a
+hypothesis settled) and before your 11th tool call since the last checkpoint,
+append a checkpoint to the active log's Working Notes: typically 3-6 bullets
+covering what is now established, exact addresses/paths, evidence or
+confidence, artifact paths, and the next question. Expand beyond bullets when
+a finding warrants it. When you catch yourself thinking "one more check
+first", stop: the checkpoint is that next action. After any compaction or
+summary, checkpoint before any other tool call. Do not checkpoint on every
+call; keep it in the same section, no restructuring, no `last_updated` bump.
+Full spec: `session_logging.checkpointing`.
 
 ## 5. Skills
 
