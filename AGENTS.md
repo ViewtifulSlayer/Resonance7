@@ -52,9 +52,11 @@ Session logs live in `library/sessions/current/` (lifecycle: current -> recent
 -> archived). Create/update them per `library/templates/session_template.md`
 and the `session_logging` rules in `library/agent_foundation.json`.
 
+Checkpoint findings to the active session log as you go, before opening the next question; see `session_logging.checkpointing` in `library/agent_foundation.json`.
+
 ## 5. Skills
 
-Loadable on demand from `.agents/skills/`:
+Framework skills, loadable on demand from `.agents/skills/`:
 
 - `database-specialist` - schema design, ingest/compile/verify workflows
 - `mcp-sqlite` - MCP + SQLite server config, querying workspace DBs
@@ -65,6 +67,19 @@ Loadable on demand from `.agents/skills/`:
 - `vscode` - VS Code agent config: MCP (`servers` vs `mcpServers`), Agent Skills, custom agents
 - `skill-authoring` - how to write and review a skill (SKILL.md + reference.md)
 - `ghidra-expert` - Ghidra / SNES 65816 reverse engineering
+
+### 5.1 Project and domain skills
+
+Not part of the Resonance7 framework. These were added for specific projects or working
+domains; load one on demand when the task matches its description.
+
+- `mtg-deck-count` - count and validate MTG deck lists with `tests/count_mtg_deck.py`
+- `pywikibot` - automate MediaWiki work with Pywikibot
+- `rs1-runbook-hygiene` - audit the RS1 baserom RUNBOOK against session logs and artifacts
+- `rsrs-client` - operate the RSRS 3.9.0 local test harness
+- `wikimedia-wikitext` - parse and edit wikitext with AST tooling
+- `wikipedia-categories` - Wikipedia category system and maintenance
+- `wikipedia-templates` - Wikipedia and MediaWiki templates, parser functions, Lua
 
 For explanations of Resonance7 topics (workspace structure, tools, sessions,
 ignore files), ask the agent - the knowledge lives in the foundation file,

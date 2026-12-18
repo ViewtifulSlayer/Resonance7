@@ -9,13 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Planned
 
+- **Project workspace organization** - Migrate away from paired multi-root workspaces toward `projects/current/`, `projects/recent/`, and `projects/archived/`, mirroring the lifecycle structure under `library/sessions/`.
+
 - **Potential additions to the domain restriction infrastructure** - a template for the **"communication"** block so the agent knows exactly how to notify a user of a restricted site; a template for a **`CONTRIBUTING.md`** section explaining how developers can safely submit PRs to update the blacklist.
 
 ### Added
 
 - **No-agent-commit policy** - `AGENTS.md` section 7 forbids agents from running `git commit`, `git push`, `git tag`, `git merge`, `git rebase`, `git reset`, `git revert`, or any other command that changes repository history or refs. Only the maintainer commits; agents may stage and inspect.
 
+- **`setup_database.py --portable`** - Writes the managed SQLite MCP entry as `"command": "node"` with no `DEFAULT_DB_PATH` environment override. `server.js` already resolves `library/databases/db/` from its own location, so the portable entry contains neither a Node executable path nor a database path: it survives a Node upgrade without regeneration, and a plain `node` lookup picks up whichever Node the client's `PATH` resolves. Its `args` entry still names `server.js` by absolute path, so moving the checkout still requires regeneration. Requires `node` on `PATH` when the client launches the server. Default (non-portable) output is unchanged, and `setup.py --configure-mcp --portable` / `--all --portable` forward the flag so the repository's documented setup entry point cannot regenerate the absolute form back over it.
+
 - **Domain Restriction Policies** added to `library/agent_foundation.json` for protective measures. Many sites employ aggressive anti-AI measures; because the Resonance 7 ecosystem is already designed to respect APIs and rate limits, this is a natural extension to ensure compliance. This block helps users abide by platform policies while protecting agent sessions from potential retaliatory damage (such as malicious prompt injections or IP bans). Specific domains can be configured under `essential_behavior.domain_restrictions.blacklist` in the foundation file.
+
+### Changed
+
+- **Skill index split by origin** - `AGENTS.md` section 5 keeps the nine framework skills that ship with the workspace under `Framework skills`, and a new `### 5.1 Project and domain skills` lists project and domain additions separately (`rs1-runbook-hygiene`, `rsrs-client`, `mtg-deck-count`, `pywikibot`, `wikimedia-wikitext`, `wikipedia-categories`, `wikipedia-templates`). The split is by origin, so a major framework update can replace the main list without disturbing project work, and the always-on index no longer accumulates project-specific entries.
 
 ### Fixed
 
