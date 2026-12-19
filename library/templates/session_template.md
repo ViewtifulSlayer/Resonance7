@@ -11,6 +11,10 @@ description: "[Brief description of session focus]"
 
 # Session YYYYMMDD-NN: [Topic/Project]
 
+<!-- Working notes are the live memory: write them as work happens, one ## Working Notes - <task>
+     section per task with ### checkpoints inside. The other sections are the end-of-session digest:
+     fill or refresh them when closing the log. -->
+
 ## Summary
 [Main accomplishments, decisions, and key insights from this session]
 
@@ -34,6 +38,16 @@ description: "[Brief description of session focus]"
 - **Solution / Work-around**: [How it was fixed]
 - **Lesson**: [One-line takeaway]
 
+## Working Notes - [Task name]
+[Live memory written during the session. Start a new ## Working Notes - <task> section for each
+distinct task so each H2 stays one manageable row after ingest; keep checkpoints inside it as
+### headings.]
+
+### Checkpoint YYYY-MM-DD HH:MM UTC - [short topic]
+- [Established: exact addresses/paths, evidence or confidence, artifact paths]
+- [Superseded values, corrections, or open uncertainties]
+- Next: [next question or action]
+
 ## Next Work Items
 ### **High Priority**
 - [Task 1]
@@ -52,6 +66,11 @@ description: "[Brief description of session focus]"
 - **Technical Environment / Key Paths**: [Brief]
 - **User Preferences (new/changed)**: [Brief]
 - **Knowledge Gaps / Open Questions**: [Brief]
+
+## Session Handoff
+- **State**: [HEAD commit, committed vs uncommitted files, unrelated worktree items left untouched]
+- **Next steps**: [Ordered tasks with starting files, commands and checks]
+- **Commit handoff**: [Repo root, files to stage, single-line message - emit the AGENTS.md section 7 block, never commit]
 
 ## Sources
 ### Web Sources
