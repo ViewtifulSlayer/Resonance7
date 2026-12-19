@@ -14,6 +14,7 @@ Usage:
     python library/tools/scripts/session_tools.py --help
     python library/tools/scripts/session_tools.py --dry-run
     python library/tools/scripts/session_tools.py --auto --dry-run
+    python library/tools/scripts/session_tools.py --check-template
 
 Version: 1.1.0
 Author: Resonance 7 Team
@@ -580,6 +581,51 @@ distinct task so each H2 stays one manageable row after ingest; keep checkpoints
 - [What's ready for use, what needs work]
 """
     return template
+
+
+def check_template_sync():
+    """
+    Verify generate_template_body() still matches library/templates/session_template.md.
+
+    The template body is hardcoded in this script and must be kept in sync with the
+    markdown file; this check fails (exit 1) when the two drift.
+
+    Returns:
+        int: 0 when the generated body matches the template, 1 otherwise
+    """
+    try:
+        root = find_workspace_root()
+    except FileNotFoundError as e:
+        error(str(e))
+        return 1
+
+    template_path = root / "library" / "templates" / "session_template.md"
+    if not template_path.is_file():
+        error(f"Session template not found: {template_path}")
+        return 1
+
+    raw = template_path.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
+    match = re.match(r"^---\n.*?\n---\n+", raw, re.DOTALL)
+    template_body = (raw[match.end():] if match else raw).rstrip("\n")
+
+    generated = generate_template_body("YYYYMMDD-NN", "[Topic/Project]").rstrip("\n")
+    if generated == template_body:
+        success(f"generate_template_body matches {template_path.name}")
+        return 0
+
+    error("generate_template_body has drifted from library/templates/session_template.md")
+    template_lines = template_body.split("\n")
+    generated_lines = generated.split("\n")
+    for index in range(max(len(template_lines), len(generated_lines))):
+        expected = template_lines[index] if index < len(template_lines) else "<missing line>"
+        actual = generated_lines[index] if index < len(generated_lines) else "<missing line>"
+        if expected != actual:
+            print(f"  First difference at body line {index + 1}:")
+            print(f"    template:  {expected}")
+            print(f"    generated: {actual}")
+            break
+    print("Update generate_template_body() in this script or library/templates/session_template.md so they match.")
+    return 1
 
 
 def create_session_file(file_path, metadata, session_id, topic):
@@ -1998,6 +2044,7 @@ def parse_arguments():
         --prune: Go directly to pruning menu
         --ingest: Run session log ingest to update session_logs.db
         --auto: Skip the menu and auto-create with defaults, no prompts
+        --check-template: Verify generate_template_body matches the template file and exit
     """
     parser = argparse.ArgumentParser(
         prog='Session Tools',
@@ -2010,6 +2057,7 @@ Examples:
   %(prog)s --prune            # Go directly to pruning menu
   %(prog)s --ingest           # Update session_logs.db from current/recent/archived
   %(prog)s --auto --dry-run   # Unattended preview: no menu, no prompts
+  %(prog)s --check-template   # Verify the hardcoded template body matches the template file
   %(prog)s --help             # Show this help message
 
 For more information, see: library/templates/session_template.md
@@ -2047,6 +2095,12 @@ For more information, see: library/templates/session_template.md
     )
 
     parser.add_argument(
+        '--check-template',
+        action='store_true',
+        help='Check that generate_template_body matches library/templates/session_template.md and exit'
+    )
+
+    parser.add_argument(
         '--version',
         action='version',
         version=f'%(prog)s {__version__}'
@@ -2076,6 +2130,10 @@ def main():
     try:
         # Parse arguments
         args = parse_arguments()
+
+        # Template sync check exits before any session work
+        if args.check_template:
+            return check_template_sync()
         
         # Find sessions directory
         try:
