@@ -1,5 +1,8 @@
 # Resonance7
 
+[![Github Sponsors](https://img.shields.io/badge/GitHub%20Sponsors-30363D?&logo=GitHub-Sponsors&logoColor=EA4AAA)](https://github.com/sponsors/ViewtifulSlayer/)
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/ViewtifulSlayer)
+
 A structured workspace for collaborative human-AI development: agent protocols, session logging, shared libraries, and SQLite MCP integration.
 
 ## Table of Contents
