@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Tag-triggered release workflow** - `.github/workflows/release.yml` runs on `v*` tag pushes or manual dispatch (optional `tag`, default latest), checks the matching `CHANGELOG.md` section plus tracked JSON/Python/JavaScript syntax, archives tracked files as `Resonance7-<version>.zip` with `SHA256SUMS.txt`, and creates or updates the GitHub Release using the changelog section as notes.
+
 ### Planned
 
 - **Potential additions to the domain restriction infrastructure** - a template for the **"communication"** block so the agent knows exactly how to notify a user of a restricted site; a template for a **`CONTRIBUTING.md`** section explaining how developers can safely submit PRs to update the blacklist.

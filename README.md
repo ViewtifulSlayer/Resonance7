@@ -12,6 +12,7 @@ A structured workspace for collaborative human-AI development: agent protocols, 
 - [Quick Start](#quick-start)
 - [Directory Structure](#directory-structure)
 - [Usage](#usage)
+- [Releases](#releases)
 - [Documentation](#documentation)
 - [Configuration](#configuration)
 - [Philosophy](#philosophy)
@@ -195,6 +196,21 @@ To work across this foundation and an external folder, create a multi-root `.cod
 ### Agent foundation
 
 `library/agent_foundation.json` defines universal agent protocols: communication, session logging, file creation policy, and development workflows. Agents load it via `AGENTS.md` at the repo root; the foundation file itself stays host-neutral.
+
+---
+
+## Releases
+
+The [release workflow](.github/workflows/release.yml) runs on `v*` tag pushes or manual dispatch (`tag` defaults to the latest tag). It checks the matching `CHANGELOG.md` section, validates tracked JSON/Python/JavaScript syntax, then creates or updates the GitHub Release with `Resonance7-<version>.zip` and `SHA256SUMS.txt`. The release notes are the matching `CHANGELOG.md` section.
+
+Update `CHANGELOG.md` before tagging:
+
+```bash
+git tag v4.2.0
+git push origin v4.2.0
+```
+
+Existing releases can be rebuilt from the **Actions** tab: select **release**, then **Run workflow**.
 
 ---
 

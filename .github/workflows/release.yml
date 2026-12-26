@@ -1,0 +1,184 @@
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (vX.Y.Z); defaults to the latest tag'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Resolve release tag
+        id: release
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [ "$EVENT_NAME" = "push" ]; then
+            tag="$REF_NAME"
+          elif [ -n "$INPUT_TAG" ]; then
+            tag="$INPUT_TAG"
+          else
+            tag="$(git describe --tags --abbrev=0 --match 'v[0-9]*')"
+          fi
+          case "$tag" in
+            v*) ;;
+            *)
+              echo "::error::Release tag must start with 'v' (got '$tag')."
+              exit 1
+              ;;
+          esac
+          version="${tag#v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Release tag must look like vX.Y.Z (got '$tag')."
+            exit 1
+          fi
+          if ! git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            echo "::error::Tag '$tag' does not exist in this repository."
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Resolved release tag: $tag (version $version)"
+
+      - name: Check out release tag
+        shell: bash
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          git checkout --detach "refs/tags/$TAG"
+          echo "Checked out $(git rev-parse --short HEAD) ($TAG)"
+
+      - name: Validate release
+        shell: bash
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          version = os.environ["VERSION"]
+          changelog = Path("CHANGELOG.md").read_text(encoding="utf-8")
+          if not re.search(rf"^## \[{re.escape(version)}\](?: - .*)?$", changelog, re.MULTILINE):
+              sys.exit(f"CHANGELOG.md has no '## [{version}]' section.")
+
+          tracked = subprocess.check_output(["git", "ls-files", "-z"]).split(b"\0")
+          for raw in tracked:
+              if not raw:
+                  continue
+              path = raw.decode()
+              if path.endswith(".json"):
+                  json.loads(Path(path).read_text(encoding="utf-8"))
+              elif path.endswith(".py"):
+                  compile(Path(path).read_text(encoding="utf-8"), path, "exec")
+          print(f"Validated CHANGELOG entry for {version}, tracked JSON, and tracked Python.")
+          PY
+          while IFS= read -r -d '' file; do
+            node --check "$file"
+          done < <(git ls-files -z '*.js')
+
+      - name: Build release archive
+        shell: bash
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          mkdir -p dist
+          git archive --format=zip --prefix="Resonance7-${VERSION}/" --output="dist/Resonance7-${VERSION}.zip" HEAD
+          (cd dist && sha256sum "Resonance7-${VERSION}.zip" > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          ls -lh dist
+
+      - name: Write release notes
+        shell: bash
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          python - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          tag = os.environ["TAG"]
+          version = os.environ["VERSION"]
+          text = Path("CHANGELOG.md").read_text(encoding="utf-8")
+          heading = re.search(rf"^## \[{re.escape(version)}\][^\n]*\n", text, re.MULTILINE)
+          if not heading:
+              raise SystemExit(f"CHANGELOG.md has no '## [{version}]' section.")
+          rest = text[heading.end():]
+          stop = re.search(r"^(?:## \[|\[[^\]]+\]:)", rest, re.MULTILINE)
+          body = rest[:stop.start()].strip() if stop else rest.strip()
+          notes = (
+              f"## Resonance7 {tag}\n\n"
+              f"{body}\n\n"
+              "### Downloads\n\n"
+              f"- `Resonance7-{version}.zip` - tracked Resonance7 workspace files for this release\n"
+              "- `SHA256SUMS.txt` - SHA-256 checksum for the archive\n"
+          )
+          Path("dist/release-notes.md").write_text(notes, encoding="utf-8")
+          PY
+          cat dist/release-notes.md
+
+      - name: Upload release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Resonance7-${{ steps.release.outputs.version }}
+          path: |
+            dist/Resonance7-${{ steps.release.outputs.version }}.zip
+            dist/SHA256SUMS.txt
+            dist/release-notes.md
+          if-no-files-found: error
+
+      - name: Create or update GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          archive="dist/Resonance7-${VERSION}.zip"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$archive" dist/SHA256SUMS.txt --clobber
+            gh release edit "$TAG" --title "Resonance7 $TAG" --notes-file dist/release-notes.md
+          else
+            gh release create "$TAG" "$archive" dist/SHA256SUMS.txt \
+              --title "Resonance7 $TAG" \
+              --notes-file dist/release-notes.md \
+              --verify-tag
+          fi
