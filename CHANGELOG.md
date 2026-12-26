@@ -9,9 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Planned
 
-- **Project workspace organization** - Migrate away from paired multi-root workspaces toward `projects/current/`, `projects/recent/`, and `projects/archived/`, mirroring the lifecycle structure under `library/sessions/`.
-
 - **Potential additions to the domain restriction infrastructure** - a template for the **"communication"** block so the agent knows exactly how to notify a user of a restricted site; a template for a **`CONTRIBUTING.md`** section explaining how developers can safely submit PRs to update the blacklist.
+
+## [4.1.0] - 2026-12-26
+
+Session logging overhaul, flattened project layout, portable SQLite MCP setup, and expanded tool documentation.
 
 ### Added
 
@@ -21,9 +23,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Domain Restriction Policies** added to `library/agent_foundation.json` for protective measures. Many sites employ aggressive anti-AI measures; because the Resonance 7 ecosystem is already designed to respect APIs and rate limits, this is a natural extension to ensure compliance. This block helps users abide by platform policies while protecting agent sessions from potential retaliatory damage (such as malicious prompt injections or IP bans). Specific domains can be configured under `essential_behavior.domain_restrictions.blacklist` in the foundation file.
 
+- **Session-log checkpointing guardrails** - `library/agent_foundation.json` defines the checkpoint cadence (after each closed step and at least every 10 tool calls, and immediately after context compaction) while `AGENTS.md` makes the rule always-on. The session template adds a Working Notes checkpoint stub and treats other digest sections such as Session Handoff as optional. `session_tools.py --check-template` detects drift between the hardcoded template body and `library/templates/session_template.md`.
+
+- **RS1 runbook hygiene skill** - Adds `.agents/skills/rs1-runbook-hygiene/SKILL.md` and `.agents/rs1-runbook-hygiene.js` for read-only RUNBOOK audits, replacing the superseded `.agents/rs1-runbook-hygiene.ts` agent definition.
+
+- **Bundled-tool documentation** - `library/tools/README.md` adds setup and usage notes for the Mesen2 MCP debugger, RGBDS, Ghidra 11.4.2 with GhidraBoy, vgmstream, and Il2CppDumper; `mcp_sqlite_server/SETUP.md` documents portable configuration.
+
 ### Changed
 
 - **Skill index split by origin** - `AGENTS.md` section 5 keeps the nine framework skills that ship with the workspace under `Framework skills`, and a new `### 5.1 Project and domain skills` lists project and domain additions separately (`rs1-runbook-hygiene`, `rsrs-client`, `mtg-deck-count`, `pywikibot`, `wikimedia-wikitext`, `wikipedia-categories`, `wikipedia-templates`). The split is by origin, so a major framework update can replace the main list without disturbing project work, and the always-on index no longer accumulates project-specific entries.
+
+- **Flattened projects layout** - Active projects live directly under `projects/<project>/` and retired projects under `projects/.archived/<project>/`; `projects/current/`, `projects/recent/`, and `projects/archived/` are retired. `.gitignore` ignores `projects/*/` and `projects/README.md`. `AGENTS.md` section 8 documents the layout and puts project tests in `projects/<project>/tests/`, never in `projects/tests/` or another intermediate folder, while root `tests/` remains shared cullable scratch. `session_tools.py` infers project names from the flattened paths while tolerating legacy bucket paths.
+
+- **Session-log naming, metadata, and 60-day lifecycle** - Logs stay in `library/sessions/current/` for 60 days before archiving to `archived/YYYY-MM.zip`. New logs use local 24-hour timestamps and `YYYYMMDD-NN_<project-or-workspace>_<slug>.md` filenames, with the leading `YYYYMMDD-NN` kept as the canonical session ID; legacy names remain valid. `author` defaults to `Freebuff / Buffy`, `model` defaults to `DeepSeek V4.1 Flash Fast`, and `category` is retired. Same-chat topic splits use `continues_from` with optional `chat_id` and reciprocal `continued_by` instead of `_pt` filenames, and creating a new log no longer changes another log's status.
+
+- **Slim session template and `session_tools.py` workflow** - The template is reduced to Summary, Key Decisions & Rationale, Working Notes with `### Checkpoint` entries, Next Work Items, Related Sessions, and Sources; other digest sections are optional. `session_tools.py` supports `--auto` filename and metadata options (`--title`, `--project`, `--slug`, `--author`, `--model`, `--chat-id`, `--continues-from`) and archives logs older than 60 days to monthly zip archives instead of moving them to `recent/`.
+
+- **Session log ingest and schema upgrade** - `ingest_session_logs.py` and `session_logs.sql` parse `##` headings while ignoring fenced code blocks, extract `### Checkpoint` entries into `session_checkpoints`, normalize statuses and section names while preserving raw values, ingest `author`, `model`, and chat-link metadata, handle legacy logs without frontmatter, and auto-migrate existing schemas. `--check` reports sessions missing from or newer than the database without writing.
+
+- **Child environment handling in setup scripts** - `setup.py` and `setup_database.py` sanitize the PATH inherited by child processes (stripping accidental quotes and whitespace and deduplicating entries) without modifying the user's permanent PATH; `setup_database.py` also places the selected Node and npm directories first so installation and audit commands use the chosen runtime.
+
+- **MCP server dependencies** - `library/tools/mcp_sqlite_server/package-lock.json` refreshed for `@modelcontextprotocol/sdk` 1.29.0 to 1.32.1 plus `fast-uri`, `ip-address`, and `proxy-addr` patch updates; direct dependency ranges in `package.json` are unchanged.
+
+### Removed
+
+- **`library/sessions/recent/` lifecycle folder** - Retired; logs now stay in `current/` for 60 days and archive directly into `archived/YYYY-MM.zip`.
+
+- **`category` session metadata and new `_ptN` continuations** - The template no longer emits `category`, and new same-chat splits use `continues_from` links with the next `YYYYMMDD-NN` number instead of `_pt` suffixes; legacy logs remain readable.
 
 ### Fixed
 
@@ -282,7 +308,8 @@ Freebuff-first migration. The workspace is no longer Cursor-specific: always-on 
 - Session lifecycle management (current → recent → archived)
 - Cross-platform Python tooling
 
-[Unreleased]: https://github.com/ViewtifulSlayer/Resonance7/compare/v4.0.0...HEAD
+[Unreleased]: https://github.com/ViewtifulSlayer/Resonance7/compare/v4.1.0...HEAD
+[4.1.0]: https://github.com/ViewtifulSlayer/Resonance7/compare/v4.0.0...v4.1.0
 [4.0.0]: https://github.com/ViewtifulSlayer/Resonance7/compare/v3.0.0...v4.0.0
 [3.0.0]: https://github.com/ViewtifulSlayer/Resonance7/compare/v2.1.0...v3.0.0
 [2.1.0]: https://github.com/ViewtifulSlayer/Resonance7/compare/v2.0.0...v2.1.0
