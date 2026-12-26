@@ -25,13 +25,11 @@ Session logging overhaul, flattened project layout, portable SQLite MCP setup, a
 
 - **Session-log checkpointing guardrails** - `library/agent_foundation.json` defines the checkpoint cadence (after each closed step and at least every 10 tool calls, and immediately after context compaction) while `AGENTS.md` makes the rule always-on. The session template adds a Working Notes checkpoint stub and treats other digest sections such as Session Handoff as optional. `session_tools.py --check-template` detects drift between the hardcoded template body and `library/templates/session_template.md`.
 
-- **RS1 runbook hygiene skill** - Adds `.agents/skills/rs1-runbook-hygiene/SKILL.md` and `.agents/rs1-runbook-hygiene.js` for read-only RUNBOOK audits, replacing the superseded `.agents/rs1-runbook-hygiene.ts` agent definition.
-
 - **Bundled-tool documentation** - `library/tools/README.md` adds setup and usage notes for the Mesen2 MCP debugger, RGBDS, Ghidra 11.4.2 with GhidraBoy, vgmstream, and Il2CppDumper; `mcp_sqlite_server/SETUP.md` documents portable configuration.
 
 ### Changed
 
-- **Skill index split by origin** - `AGENTS.md` section 5 keeps the nine framework skills that ship with the workspace under `Framework skills`, and a new `### 5.1 Project and domain skills` lists project and domain additions separately (`rs1-runbook-hygiene`, `rsrs-client`, `mtg-deck-count`, `pywikibot`, `wikimedia-wikitext`, `wikipedia-categories`, `wikipedia-templates`). The split is by origin, so a major framework update can replace the main list without disturbing project work, and the always-on index no longer accumulates project-specific entries.
+- **Skill index split by origin** - `AGENTS.md` section 5 keeps the nine framework skills that ship with the workspace under `Framework skills`, and a new `### 5.1 Project and domain skills` lists project and domain additions separately (`rsrs-client`, `mtg-deck-count`, `pywikibot`, `wikimedia-wikitext`, `wikipedia-categories`, `wikipedia-templates`). The split is by origin, so a major framework update can replace the main list without disturbing project work, and the always-on index no longer accumulates project-specific entries.
 
 - **Flattened projects layout** - Active projects live directly under `projects/<project>/` and retired projects under `projects/.archived/<project>/`; `projects/current/`, `projects/recent/`, and `projects/archived/` are retired. `.gitignore` ignores `projects/*/` and `projects/README.md`. `AGENTS.md` section 8 documents the layout and puts project tests in `projects/<project>/tests/`, never in `projects/tests/` or another intermediate folder, while root `tests/` remains shared cullable scratch. `session_tools.py` infers project names from the flattened paths while tolerating legacy bucket paths.
 

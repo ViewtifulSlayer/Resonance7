@@ -93,7 +93,6 @@ domains; load one on demand when the task matches its description.
 
 - `mtg-deck-count` - count and validate MTG deck lists with `tests/count_mtg_deck.py`
 - `pywikibot` - automate MediaWiki work with Pywikibot
-- `rs1-runbook-hygiene` - audit the RS1 baserom RUNBOOK against session logs and artifacts
 - `rsrs-client` - operate the RSRS 3.9.0 local test harness
 - `wikimedia-wikitext` - parse and edit wikitext with AST tooling
 - `wikipedia-categories` - Wikipedia category system and maintenance
