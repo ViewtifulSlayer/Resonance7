@@ -10,6 +10,11 @@ With `--global-agents`, also copies missing workspace `.agents` files into the
 global `~/.agents` directory. Existing destination files are preserved (never
 overwritten); the workspace `.agents/mcp.json` is excluded.
 
+With `--portable`, the managed entry is written as `"command": "node"` with no
+`DEFAULT_DB_PATH` env override. The server resolves its database directory
+relative to its own location, so the entry carries no Node executable path and
+no database path. `node` must be on PATH when the client launches the server.
+
 Resolves the workspace root from this file's location, picks a single Node
 executable (prefer a full install over the first on PATH), and uses that same
 Node's npm in `library/tools/mcp_sqlite_server` so native modules (better-sqlite3)
@@ -25,6 +30,7 @@ Usage:
     python library/tools/scripts/setup_database.py --workspace "D:\\Resonance7"
     python library/tools/scripts/setup_database.py --skip-audit-fix
     python library/tools/scripts/setup_database.py --global-agents
+    python library/tools/scripts/setup_database.py --portable
 """
 
 from __future__ import annotations
@@ -262,7 +268,9 @@ def resolve_npm_path(node: Path) -> Path:
     raise SystemExit(1)
 
 
-def build_mcp_config(workspace: Path, node: Path) -> dict[str, Any]:
+def build_mcp_config(
+    workspace: Path, node: Path, portable: bool = False
+) -> dict[str, Any]:
     server_js = (
         workspace
         / "library"
@@ -271,23 +279,24 @@ def build_mcp_config(workspace: Path, node: Path) -> dict[str, Any]:
         / "src"
         / "server.js"
     ).resolve()
-    default_db = (
-        workspace
-        / "library"
-        / "databases"
-        / "db"
-        / "session_logs.db"
-    ).resolve()
 
-    return {
-        "mcpServers": {
-            MANAGED_MCP_SERVER_KEY: {
-                "command": str(node),
-                "args": [str(server_js)],
-                "env": {"DEFAULT_DB_PATH": str(default_db)},
-            }
-        }
+    entry: dict[str, Any] = {
+        "command": "node" if portable else str(node),
+        "args": [str(server_js)],
     }
+    if not portable:
+        # The server already falls back to <server.js>/../../../databases/db,
+        # so this env override is optional. Omitted in portable mode.
+        default_db = (
+            workspace
+            / "library"
+            / "databases"
+            / "db"
+            / "session_logs.db"
+        ).resolve()
+        entry["env"] = {"DEFAULT_DB_PATH": str(default_db)}
+
+    return {"mcpServers": {MANAGED_MCP_SERVER_KEY: entry}}
 
 
 def load_existing_mcp_config(out_file: Path) -> dict[str, Any]:
@@ -422,6 +431,14 @@ def main() -> None:
         action="store_true",
         help="Also copy missing workspace .agents files into ~/.agents (never overwrites existing files).",
     )
+    parser.add_argument(
+        "--portable",
+        action="store_true",
+        help=(
+            "Write the managed entry as `node` from PATH with no DEFAULT_DB_PATH "
+            "(the server self-locates its database directory). Requires node on PATH at launch."
+        ),
+    )
     args = parser.parse_args()
 
     ws_path = (
@@ -439,7 +456,7 @@ def main() -> None:
 
     mcp_dir = root / "library" / "tools" / "mcp_sqlite_server"
     agents_out = root / ".agents" / "mcp.json"
-    generated = build_mcp_config(root, node)
+    generated = build_mcp_config(root, node, portable=args.portable)
 
     existing_agents = load_existing_mcp_config(agents_out)
     cfg = merge_mcp_config(existing_agents, generated)
@@ -454,6 +471,15 @@ def main() -> None:
     _info(f"npm:           {npm}")
     _info(f"MCP config:    {agents_out}")
     _info(f"Template ref:  {root / TEMPLATE_REF}")
+    if args.portable:
+        node_on_path = shutil.which("node")
+        if node_on_path:
+            _info(f"MCP mode:      portable ('node' -> {node_on_path}; no DEFAULT_DB_PATH)")
+        else:
+            _warn(
+                "Portable mode: 'node' is not on PATH. The entry will be written, "
+                "but MCP launches fail until node resolves on PATH."
+            )
     if preserved:
         _info(
             f"MCP merge:     refresh {MANAGED_MCP_SERVER_KEY}; "
