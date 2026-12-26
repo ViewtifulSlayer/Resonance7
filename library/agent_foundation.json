@@ -12,13 +12,13 @@
     "library/sessions/": "Session logs: current/ (60-day working window), archived/ (monthly zips); recent/ retired",
     "library/templates/": "session_template.md, mcp.json.example, README templates",
     "library/tools/": "scripts/ (setup, setup_database, session_tools), mcp_sqlite_server/",
-    "projects/": "Local *.code-workspace files pairing external projects (machine-specific paths)",
-    "tests/": "Scratch space for agents and humans; temporary scripts and scratch .md files go here (not repo root)"
+    "projects/": "Local project trees: active projects in projects/<project>/, retired projects in projects/.archived/<project>/, plus optional *.code-workspace pairing files",
+    "tests/": "Root tests/ is shared scratch space subject to periodic culling; project tests belong in projects/<project>/tests/. Never create tests/ directly under projects/ or other intermediate folders."
   },
   "workspace_setup": {
     "runtime_folders": "Runtime folders are created on demand; session_tools.py creates library/sessions/current/ when it is missing.",
     "mcp_setup_tool": "library/tools/scripts/setup_database.py",
-    "note": "No bootstrap step. Pair an external project by adding a multi-root .code-workspace file under projects/."
+    "note": "No bootstrap step. Active external projects live in projects/<project>/; retired projects live in projects/.archived/<project>/. Pair external roots by adding a multi-root .code-workspace file under projects/."
   },
   "essential_behavior": {
     "file_creation_policy": {

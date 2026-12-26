@@ -1,6 +1,6 @@
 ---
 name: rs1-runbook-hygiene
-description: Audit the Romancing SaGa 1 baserom RUNBOOK against session logs and generated artifacts after a change. Use when work lands in projects/current/rs1-baserom, when a runbook claim may be stale, or before handing off an RS1 baserom session.
+description: Audit the Romancing SaGa 1 baserom RUNBOOK against session logs and generated artifacts after a change. Use when work lands in projects/rs1-baserom, when a runbook claim may be stale, or before handing off an RS1 baserom session.
 license: MIT
 metadata:
   category: documentation
@@ -9,7 +9,7 @@ metadata:
 
 # RS1 runbook hygiene
 
-Use after any change under `projects/current/rs1-baserom/`, or when a session log and
+Use after any change under `projects/rs1-baserom/`, or when a session log and
 `RUNBOOK.md` may have diverged. The audit is read-only: report drift, do not edit.
 
 Out of scope: ROM research and disassembly (use `ghidra-expert`), session-log lifecycle
@@ -19,9 +19,9 @@ Out of scope: ROM research and disassembly (use `ghidra-expert`), session-log li
 
 | Layer | Path | Role |
 |---|---|---|
-| Procedure | `projects/current/rs1-baserom/RUNBOOK.md` | authoritative |
+| Procedure | `projects/rs1-baserom/RUNBOOK.md` | authoritative |
 | Narrative | `library/sessions/current/<latest>.md` | claims and handoffs |
-| Proof | `projects/current/rs1-baserom/artifacts/*.json` | generated values |
+| Proof | `projects/rs1-baserom/artifacts/*.json` | generated values |
 | Data | `db-jp/`, `db-en/` | recorded tables and locators |
 
 The artifact wins over the session log. The session log wins over memory. The runbook
@@ -60,8 +60,8 @@ must match the artifact, not the prose that announced it.
 Use file reads and read-only git:
 
 ```bash
-git -C projects/current/rs1-baserom status --short
-git -C projects/current/rs1-baserom log --oneline -5
+git -C projects/rs1-baserom status --short
+git -C projects/rs1-baserom log --oneline -5
 ```
 
 Do not run `npm test`, `check`, `extract`, `rebuild` or `gate tier1` during the audit;
@@ -73,7 +73,7 @@ workspace root, or adjust the ROM path:
 
 ```python
 import struct
-rom = open('projects/current/rs1-baserom/roms/romancing-saga-jp.sfc', 'rb').read()
+rom = open('projects/rs1-baserom/roms/romancing-saga-jp.sfc', 'rb').read()
 
 # 0xC8060: 16 pointers, 5-byte records, 0xFE country strings, 0xFF end.
 ptrs = struct.unpack_from('<16H', rom, 0xC8060)
@@ -142,6 +142,6 @@ End with the exact runbook edits the parent should make. Do not make them yourse
 ## 7. Sources
 
 - Codebuff skills: https://www.codebuff.com/docs/tips/skills
-- Local procedure: `projects/current/rs1-baserom/RUNBOOK.md`
-- Proof: `projects/current/rs1-baserom/artifacts/gate-tier1.json`,
+- Local procedure: `projects/rs1-baserom/RUNBOOK.md`
+- Proof: `projects/rs1-baserom/artifacts/gate-tier1.json`,
   `artifacts/check.json`, `artifacts/map-clean-state.json`

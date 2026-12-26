@@ -135,3 +135,12 @@ git commit -m "<single-line message>"
 - Do NOT run the commit command yourself. Wait for the user to confirm.
 
 `git add`, `git status`, `git diff`, `git log`, and other read/stage operations are allowed.
+
+## 8. Project layout and scratch space
+
+Active projects live in `projects/<project>/`; retired projects live in
+`projects/.archived/<project>/`. There is no `projects/current/` or
+`projects/recent/`. Project tests belong in `projects/<project>/tests/`; never
+create `tests/` directly under `projects/` or another intermediate folder. Root
+`tests/` is shared scratch space and is subject to periodic culling, so keep
+disposable output together so it can be removed as a unit.

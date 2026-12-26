@@ -71,10 +71,8 @@ library/databases/**
 
 projects/*.code-workspace
 
-# Local project trees and lifecycle folders are machine-specific and never tracked.
-projects/current/
-projects/recent/
-projects/archived/
+# Local project trees (active in projects/<project>/, retired in projects/.archived/<project>) are machine-specific and never tracked.
+projects/*/
 projects/README.md
 
 

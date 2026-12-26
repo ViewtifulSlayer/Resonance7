@@ -57,7 +57,7 @@
 └── requirements.txt        # Python dependencies
 ```
 
-Open this project with the Resonance7 foundation via a multi-root `.code-workspace` file under the foundation repo's `projects/`. Pairing files contain local paths and are gitignored. Session logs and shared library content live in the foundation repo at `library/sessions/` and `library/`.
+Open this project with the Resonance7 foundation via a multi-root `.code-workspace` file under the foundation repo's `projects/`. Active projects live in `projects/<project>/`; retired projects live in `projects/.archived/<project>/`. Put project tests in `projects/<project>/tests/`, never in `projects/tests/` or another intermediate folder. Pairing files contain local paths and are gitignored. Session logs and shared library content live in the foundation repo at `library/sessions/` and `library/`.
 
 Agent rules, skills, and MCP config live under the **Resonance7 foundation** (root `AGENTS.md` for always-on rules, `.agents/skills/` for skills, `.agents/mcp.json` for Freebuff MCP), not inside the external project folder.
 

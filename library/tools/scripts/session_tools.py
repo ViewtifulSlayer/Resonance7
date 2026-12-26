@@ -244,11 +244,23 @@ def sanitize_filename_part(value, fallback, max_len=40):
 
 
 def detect_project_name():
-    """Infer the project directory when cwd is inside projects/current/<project>."""
+    """Infer the project directory under projects/<project> or projects/.archived/<project>.
+
+    Legacy projects/current|recent|archived/<project> paths are also tolerated while
+    older project folders are still being moved.
+    """
     parts = [p.lower() for p in Path.cwd().resolve().parts]
     for index, part in enumerate(parts):
-        if part == 'projects' and index + 2 < len(parts) and parts[index + 1] in ('current', 'archived'):
-            return sanitize_filename_part(parts[index + 2], DEFAULT_PROJECT, max_len=30)
+        if part != 'projects':
+            continue
+        next_index = index + 1
+        if next_index >= len(parts):
+            break
+        if parts[next_index] in ('.archived', 'current', 'recent', 'archived'):
+            next_index += 1
+            if next_index >= len(parts):
+                break
+        return sanitize_filename_part(parts[next_index], DEFAULT_PROJECT, max_len=30)
     return DEFAULT_PROJECT
 
 

@@ -157,7 +157,7 @@ Resonance7/
 │           ├── setup.py              # first-run: runtime dirs + environment checks
 │           ├── setup_database.py     # mcp.json + npm install
 │           └── session_tools.py      # session log create / maintain / ingest
-├── projects/                         # runtime - created by setup.py; *.code-workspace pairing files
+├── projects/                         # runtime - active projects/<project>/; retired projects/.archived/<project>/; *.code-workspace pairing files
 ├── tests/                            # runtime - created by setup.py; scratch space for agents and humans
 ├── .agentignore
 ├── .gitattributes
@@ -187,6 +187,8 @@ python library/tools/scripts/session_tools.py --prune   # maintenance
 Resonance7 is the **foundation** repo. Project source code stays in separate folders on disk.
 
 Runtime folders (session, docs, and database scaffolding, `projects/`, and `tests/`) are gitignored and absent from a fresh clone. Create them with `python library/tools/scripts/setup.py --init-dirs`; `session_tools.py` also creates `library/sessions/current/` when it is missing.
+
+Active external projects live directly under `projects/<project>/`; retired projects live under `projects/.archived/<project>/`. There are no `projects/current/` or `projects/recent/` folders. Project tests belong in `projects/<project>/tests/`, never in `projects/tests/` or another intermediate folder. Root `tests/` is shared scratch space and may be culled regularly.
 
 To work across this foundation and an external folder, create a multi-root `.code-workspace` file under `projects/` listing both roots. Pairing files are gitignored (they contain local paths). Open the `.code-workspace` file in your editor for a multi-root workspace.
 
