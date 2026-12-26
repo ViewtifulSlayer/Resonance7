@@ -48,9 +48,16 @@ python library/tools/scripts/setup_database.py
 
 ## 4. Session logging
 
-Session logs live in `library/sessions/current/` (lifecycle: current -> recent
--> archived). Create/update them per `library/templates/session_template.md`
-and the `session_logging` rules in `library/agent_foundation.json`.
+Session logs live in `library/sessions/current/` (60-day working window; older
+logs are archived to `library/sessions/archived/YYYY-MM.zip`). `recent/` is
+retired. Name new logs `YYYYMMDD-NN_<project-or-workspace>_<slug>.md` using the
+local date and local 24-hour timestamps; `author` is the agent identity chosen
+by the agent, `model` defaults to `DeepSeek V4.1 Flash Fast` unless the user
+says otherwise. For a topic-change split in the same chat, start a new linked
+log with `continues_from` (and `chat_id` when available) instead of renaming
+the prior one; never close another agent's log. Create/update them per
+`library/templates/session_template.md` and the `session_logging` rules in
+`library/agent_foundation.json`.
 
 **Checkpointing (non-negotiable).** Context can be compacted or lost at any
 moment; anything not in the session log is gone. The log is your memory, not

@@ -9,7 +9,7 @@ Open the **foundation repo root** in your editor (or a multi-root `.code-workspa
 - **`agent_foundation.json`** - Core agent behavior and protocols
 - **`databases/`** - SQLite databases, schemas, ingest scripts, MCP docs
 - **`docs/`** - User-curated documentation modules (runtime category folders)
-- **`sessions/`** - Session logs (`current/`, `recent/`, `archived/`)
+- **`sessions/`** - Session logs (`current/` 60-day window, `archived/` monthly zips)
 - **`templates/`** - `session_template.md`, `mcp.json.example`, project/library README templates
 - **`tools/`** - Python setup scripts and MCP SQLite server
 

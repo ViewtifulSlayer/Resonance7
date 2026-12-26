@@ -152,9 +152,9 @@ Session logs documenting work on this project:
 
 - **[YYYYMMDD-NN](../Resonance7/library/sessions/current/YYYYMMDD-NN.md)** - [Brief description of work done]
 - **[YYYYMMDD-NN](../Resonance7/library/sessions/current/YYYYMMDD-NN.md)** - [Brief description of work done]
-- **[YYYYMMDD-NN](../Resonance7/library/sessions/recent/YYYYMMDD-NN.md)** - [Brief description of work done]
+- **[YYYYMMDD-NN](../Resonance7/library/sessions/archived/YYYY-MM.zip)** - [Brief description of archived work]
 
-> **Note**: Session logs are automatically archived after 7 days. Older sessions are in `library/sessions/recent/` or `library/sessions/archived/` on the foundation repo.
+> **Note**: Session logs stay in `library/sessions/current/` for 60 days, then are archived to monthly zips under `library/sessions/archived/` on the foundation repo.
 
 ---
 

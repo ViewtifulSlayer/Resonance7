@@ -34,7 +34,6 @@ SETUP_DATABASE = REPO_ROOT / "library" / "tools" / "scripts" / "setup_database.p
 # Runtime folders that are gitignored and therefore absent from a fresh clone.
 RUNTIME_DIRS = [
     "library/sessions/current",
-    "library/sessions/recent",
     "library/sessions/archived",
     "library/docs/devtools",
     "library/docs/frameworks",
@@ -228,7 +227,7 @@ def report_mcp():
         warn("mcp_sqlite_server/node_modules missing (use --configure-mcp)")
 
 
-def configure_mcp(dry_run: bool, env=None) -> int:
+def configure_mcp(dry_run: bool, env=None, portable: bool = False) -> int:
     if not SETUP_DATABASE.exists():
         fail(f"setup_database.py not found: {SETUP_DATABASE}")
         return 1
@@ -237,6 +236,8 @@ def configure_mcp(dry_run: bool, env=None) -> int:
 
     if dry_run:
         cmd.append("--dry-run")
+    if portable:
+        cmd.append("--portable")
 
     return run(cmd, dry_run=False, env=env)
 
@@ -248,6 +249,11 @@ def parse_args(argv=None):
     )
     parser.add_argument("--init-dirs", action="store_true", help="create missing runtime folders")
     parser.add_argument("--configure-mcp", action="store_true", help="run setup_database.py (writes .agents/mcp.json, npm install)")
+    parser.add_argument(
+        "--portable",
+        action="store_true",
+        help="with --configure-mcp/--all: write the MCP entry as `node` from PATH with no DEFAULT_DB_PATH",
+    )
     parser.add_argument("--install-missing", action="store_true", help="install missing external prerequisites from the manifest (opt-in)")
     parser.add_argument("--all", action="store_true", help="init dirs, configure MCP, and install missing prerequisites")
     parser.add_argument("--yes", action="store_true", help="do not prompt before running install commands")
@@ -281,7 +287,7 @@ def main(argv=None) -> int:
         init_dirs(args.dry_run)
     if do_mcp:
         print("\nConfiguring MCP / installing Node dependencies")
-        configure_mcp(args.dry_run)
+        configure_mcp(args.dry_run, portable=args.portable)
     if do_install and missing:
         print("\nInstalling missing prerequisites")
         install_missing(missing, args.dry_run, args.yes)

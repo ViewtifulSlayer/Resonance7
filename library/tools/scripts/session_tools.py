@@ -7,7 +7,7 @@ Part of the Resonance7 framework.
 
 When using /session: prefer updating the most recent session in library/sessions/current/
 if the agent has already contributed to it; create a new session only when none
-exists or the user explicitly starts a new one (not solely because UTC date changed).
+exists or the user explicitly starts a new one (not solely because the local date changed).
 
 Usage:
     python library/tools/scripts/session_tools.py
@@ -16,7 +16,7 @@ Usage:
     python library/tools/scripts/session_tools.py --auto --dry-run
     python library/tools/scripts/session_tools.py --check-template
 
-Version: 1.1.0
+Version: 1.3.0
 Author: Resonance 7 Team
 License: MIT
 """
@@ -28,12 +28,12 @@ import argparse
 import shutil
 import subprocess
 import zipfile
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Optional, List, Tuple
 
 
-__version__ = "1.1.0"
+__version__ = "1.3.0"
 
 # =============================================================================
 # PRUNING CONFIGURATION
@@ -42,8 +42,13 @@ __version__ = "1.1.0"
 # Configuration (will be set after function definitions)
 SESSIONS_ROOT = None
 CURRENT_DIR = None
-RECENT_DIR = None
 ARCHIVE_DIR = None
+
+DEFAULT_AUTHOR = "Freebuff / Buffy"
+DEFAULT_MODEL = "DeepSeek V4.1 Flash Fast"
+DEFAULT_PROJECT = "workspace"
+DEFAULT_SLUG = "session"
+CURRENT_RETENTION_DAYS = 60
 
 # Colors for output
 class Colors:
@@ -90,19 +95,14 @@ def warning(message: str) -> None:
 # STEP 1: CORE UTILITIES
 # =============================================================================
 
-def get_utc_timestamp():
+def get_local_timestamp():
     """
-    Get current UTC timestamp in Resonance7 format.
-    
+    Get current local timestamp in Resonance7 format (24-hour clock).
+
     Returns:
-        str: Timestamp like "2025-10-14 08:30:15 UTC"
-    
-    Example:
-        >>> get_utc_timestamp()
-        '2025-10-14 08:30:15 UTC'
+        str: Timestamp like "2025-10-14 08:30:15"
     """
-    now = datetime.now(timezone.utc)
-    return now.strftime("%Y-%m-%d %H:%M:%S UTC")
+    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
 def find_workspace_root() -> Path:
@@ -195,30 +195,89 @@ def parse_session_filename(filename):
     Parse a session filename to extract date and number.
     
     Args:
-        filename (str): Filename like "20251013-01.md" or "20251013-01_pt2.md"
+        filename (str): Filename like "20251013-01_workspace_topic.md"
+            (legacy names such as "20251013-01.md" or "20251013-01_pt2.md" also parse)
     
     Returns:
-        dict or None: {'date': '20251013', 'number': '01', 'part': 'pt2'}
+        dict or None: parsed date, number, optional legacy part, project, and slug
                       or None if filename doesn't match pattern
-    
-    Examples:
-        >>> parse_session_filename("20251013-01.md")
-        {'date': '20251013', 'number': '01', 'part': None}
-        
-        >>> parse_session_filename("20251013-01_pt2.md")
-        {'date': '20251013', 'number': '01', 'part': 'pt2'}
     """
-    # Pattern: YYYYMMDD-NN.md or YYYYMMDD-NN_ptX.md
-    pattern = r'(\d{8})-(\d{2})(?:_pt(\d+))?\.md$'
+    # Pattern: YYYYMMDD-NN.md, legacy YYYYMMDD-NN_ptN.md, or YYYYMMDD-NN_<project>_<slug>.md
+    pattern = r'^(\d{8})-(\d{2})(?:_(.+))?\.md$'
     match = re.match(pattern, filename)
-    
-    if match:
-        return {
-            'date': match.group(1),
-            'number': match.group(2),
-            'part': f"pt{match.group(3)}" if match.group(3) else None
-        }
-    return None
+    if not match:
+        return None
+
+    suffix = match.group(3) or ''
+    part = None
+    project = None
+    slug = None
+    if re.fullmatch(r'pt\d+', suffix):
+        part = suffix
+    elif re.fullmatch(r'\d{8}_\d{6}', suffix):
+        # Legacy prune-collision suffix; keep the full stem as its identity.
+        pass
+    elif suffix:
+        if '_' in suffix:
+            project, slug = suffix.split('_', 1)
+        else:
+            slug = suffix
+    return {
+        'date': match.group(1),
+        'number': match.group(2),
+        'part': part,
+        'project': project,
+        'slug': slug,
+        'suffix': suffix,
+    }
+
+
+def sanitize_filename_part(value, fallback, max_len=40):
+    """Lowercase ASCII filename component with hyphens; fall back when empty."""
+    value = (value or '').strip().lower()
+    value = re.sub(r'\[(.*?)\]', r'\1', value)
+    value = re.sub(r'[^a-z0-9]+', '-', value)
+    value = re.sub(r'-+', '-', value).strip('-')
+    if len(value) > max_len:
+        value = value[:max_len].rstrip('-')
+    return value or fallback
+
+
+def detect_project_name():
+    """Infer the project directory when cwd is inside projects/current/<project>."""
+    parts = [p.lower() for p in Path.cwd().resolve().parts]
+    for index, part in enumerate(parts):
+        if part == 'projects' and index + 2 < len(parts) and parts[index + 1] in ('current', 'archived'):
+            return sanitize_filename_part(parts[index + 2], DEFAULT_PROJECT, max_len=30)
+    return DEFAULT_PROJECT
+
+
+def slugify_title(title, fallback=DEFAULT_SLUG, max_len=40):
+    """Derive a minimal lowercase slug from a session title/topic."""
+    text = re.sub(r'^Session\s+\d{8}-\d{2}\s*:\s*', '', title or '', flags=re.IGNORECASE)
+    words = [w for w in re.split(r'[^A-Za-z0-9]+', text) if w]
+    stop = {'a', 'an', 'and', 'the', 'of', 'to', 'for', 'in', 'on', 'with', 'or', 'session'}
+    words = [w for w in words if w.lower() not in stop]
+    return sanitize_filename_part('-'.join(words[:5]), fallback, max_len=max_len)
+
+
+def session_id_from_filename(filename):
+    """Canonical session ID; legacy _ptN and collision stems stay distinct."""
+    parsed = parse_session_filename(filename)
+    if not parsed:
+        return Path(filename).stem
+    if parsed['part']:
+        return f"{parsed['date']}-{parsed['number']}_{parsed['part']}"
+    if re.fullmatch(r'\d{8}_\d{6}', parsed.get('suffix', '')):
+        return f"{parsed['date']}-{parsed['number']}_{parsed['suffix']}"
+    return f"{parsed['date']}-{parsed['number']}"
+
+
+def build_session_filename(session_id, project=None, slug=None):
+    """Build YYYYMMDD-NN_<project-or-workspace>_<slug>.md."""
+    project_part = sanitize_filename_part(project, DEFAULT_PROJECT, max_len=30)
+    slug_part = sanitize_filename_part(slug, DEFAULT_SLUG, max_len=40)
+    return f"{session_id}_{project_part}_{slug_part}.md"
 
 
 def calculate_next_session_number(sessions_dir):
@@ -243,7 +302,7 @@ def calculate_next_session_number(sessions_dir):
             20251014-02.md
         Returns: "20251014-03"
     """
-    today = datetime.now(timezone.utc).strftime("%Y%m%d")
+    today = datetime.now().strftime("%Y%m%d")
     
     # Get all session files
     files = get_session_files(sessions_dir)
@@ -323,11 +382,11 @@ def parse_yaml_frontmatter(file_path):
         Given file content:
         ---
         title: "Session 20251013-01"
-        author: "Resonance 7 Agent"
+        author: "Freebuff / Buffy"
         ---
         
         Returns:
-        {'title': 'Session 20251013-01', 'author': 'Resonance 7 Agent'}
+        {'title': 'Session 20251013-01', 'author': 'Freebuff / Buffy'}
     """
     try:
         with open(file_path, 'r', encoding='utf-8') as f:
@@ -392,12 +451,12 @@ def generate_yaml_frontmatter(metadata):
     # Define field order to match session template
     field_order = [
         'title', 'author', 'model', 'created', 'last_updated',
-        'status', 'category', 'description', 'previous_part', 'next_part'
+        'status', 'description', 'chat_id', 'continues_from', 'continued_by'
     ]
     
-    # Add fields in order
+    # Add fields in order (skip empty optional fields)
     for key in field_order:
-        if key in metadata:
+        if key in metadata and str(metadata[key]).strip() != "":
             value = metadata[key]
             # Quote the value if it contains special characters or spaces
             if any(char in str(value) for char in [':', '#', '[', ']', '{', '}']) or ' ' in str(value):
@@ -423,7 +482,7 @@ def update_yaml_field(file_path, field_name, new_value):
     
     Args:
         file_path (Path): Path to session file
-        field_name (str): Name of field to update (e.g., 'next_part')
+        field_name (str): Name of field to update (e.g., 'continued_by')
         new_value (str): New value for the field
     
     Returns:
@@ -437,7 +496,7 @@ def update_yaml_field(file_path, field_name, new_value):
         5. Write back to file
     
     Used for:
-        Adding 'next_part' field when creating continuations
+        Adding 'continued_by' when the same agent links a split session
     """
     try:
         # Read current content
@@ -499,38 +558,19 @@ def generate_template_body(session_id, topic):
     template = f"""# Session {session_id}: {topic}
 
 <!-- Working notes are the live memory: write them as work happens, one ## Working Notes - <task>
-     section per task with ### checkpoints inside. The other sections are the end-of-session digest:
-     fill or refresh them when closing the log. -->
+     section per task with ### checkpoints inside. Keep the digest sections current when closing the log. -->
 
 ## Summary
 [Main accomplishments, decisions, and key insights from this session]
 
 ## Key Decisions & Rationale
-- **Decision 1** - [Brief reasoning]
-- **Decision 2** - [Brief reasoning]
-
-## Deliverables & Metrics
-- [x] **Deliverable 1** - [File / feature] - [LoC / size / metric]
-- [ ] **Partial Deliverable** - [Status % or remaining tasks]
-- **Metric** - [Coverage %, build time, etc.]
-
-## Implementation Highlights
-- [Notable techniques, libraries, commands, patterns]
-- [Skip conceptual items that appear in Key Decisions]
-
-## Challenges, Failures & Lessons
-### **Problem [N]: [Brief description]**
-- **Issue**: [What went wrong]
-- **Root Cause**: [Why it happened]
-- **Solution / Work-around**: [How it was fixed]
-- **Lesson**: [One-line takeaway]
+- **[Decision]** - [Brief reasoning]
 
 ## Working Notes - [Task name]
 [Live memory written during the session. Start a new ## Working Notes - <task> section for each
-distinct task so each H2 stays one manageable row after ingest; keep checkpoints inside it as
-### headings.]
+distinct task; keep checkpoints under it as ### headings.]
 
-### Checkpoint YYYY-MM-DD HH:MM UTC - [short topic]
+### Checkpoint YYYY-MM-DD HH:MM - [short topic]
 - [Established: exact addresses/paths, evidence or confidence, artifact paths]
 - [Superseded values, corrections, or open uncertainties]
 - Next: [next question or action]
@@ -538,26 +578,16 @@ distinct task so each H2 stays one manageable row after ingest; keep checkpoints
 ## Next Work Items
 ### **High Priority**
 - [Task 1]
-- [Task 2]
 
 ### **Medium Priority**
 - [Task 1]
-- [Task 2]
 
 ### **Low Priority**
 - [Task 1]
-- [Task 2]
 
-## Context Snapshot
-- **Current State / Ready Components**: [Brief]
-- **Technical Environment / Key Paths**: [Brief]
-- **User Preferences (new/changed)**: [Brief]
-- **Knowledge Gaps / Open Questions**: [Brief]
-
-## Session Handoff
-- **State**: [HEAD commit, committed vs uncommitted files, unrelated worktree items left untouched]
-- **Next steps**: [Ordered tasks with starting files, commands and checks]
-- **Commit handoff**: [Repo root, files to stage, single-line message - emit the AGENTS.md section 7 block, never commit]
+## Related Sessions
+- [Previous session ID] - [Brief connection]
+- [Next session context] - [What to expect]
 
 ## Sources
 ### Web Sources
@@ -566,19 +596,7 @@ distinct task so each H2 stays one manageable row after ingest; keep checkpoints
 ### Local Sources
 - [File path] - [Brief description of relevance]
 
-## Related Sessions
-- [Previous session ID] - [Brief connection]
-- [Next session context] - [What to expect]
-
-## Notes
-#### **User Feedback**
-- [User preferences, working style, collaboration patterns]
-
-#### **Process Insights**
-- [Workflow discoveries, efficiency improvements]
-
-#### **Ready State**
-- [What's ready for use, what needs work]
+<!-- Optional when useful: Deliverables & Metrics, Implementation Highlights, Challenges, Failures & Lessons, Context Snapshot, Session Handoff, Notes. -->
 """
     return template
 
@@ -688,7 +706,7 @@ def show_header(sessions_dir, next_session_id):
     
     Displays:
         - Resonance 7 banner
-        - Current UTC time
+        - Current local time
         - Last session info
         - Next session ID
     """
@@ -698,8 +716,8 @@ def show_header(sessions_dir, next_session_id):
     print()
     
     # Show current time
-    current_time = get_utc_timestamp()
-    print(f"Current UTC: {current_time}")
+    current_time = get_local_timestamp()
+    print(f"Current local time: {current_time}")
     
     # Show last session
     last_session = get_last_session_info(sessions_dir)
@@ -722,7 +740,7 @@ def show_session_type_menu():
     Menu options:
         1. New session (interactive)
         2. Auto create (all defaults)
-        3. Continue existing session
+        3. New linked session (same chat, continues_from)
         4. Prune sessions
         5. Ingest session logs to database
         6. Cancel
@@ -735,7 +753,7 @@ def show_session_type_menu():
     print()
     print("1. New session (interactive)")
     print("2. Auto create (all defaults)")
-    print("3. Continue existing session")
+    print("3. New linked session (same chat)")
     print("4. Prune sessions")
     print("5. Ingest session logs to database")
     print("6. Cancel")
@@ -891,27 +909,46 @@ def show_section_header(title):
     print()
 
 
-def confirm_metadata(metadata, session_id):
+def prompt_filename_parts(topic, default_project=None, default_slug=None):
+    """Prompt for the project and short slug used in the new filename."""
+    show_section_header("Filename")
+    project = prompt_with_default(
+        "Project folder name (or workspace)",
+        default_value=default_project or detect_project_name()
+    )
+    slug_default = default_slug or slugify_title(topic)
+    slug = prompt_with_default(
+        "Short topic/task slug",
+        default_value=slug_default
+    )
+    return (
+        sanitize_filename_part(project, DEFAULT_PROJECT, max_len=30),
+        sanitize_filename_part(slug, DEFAULT_SLUG, max_len=40),
+    )
+
+
+def confirm_metadata(metadata, session_id, filename=None):
     """
     Display metadata for user confirmation.
     
     Args:
         metadata (dict): Metadata to display
         session_id (str): Session ID
+        filename (str): Session filename to show
     
     Returns:
         bool: True if user confirms, False otherwise
     """
     show_section_header("Confirmation")
     
-    print(f"Creating: sessions/current/{session_id}.md")
+    print(f"Creating: sessions/current/{filename or (session_id + '.md')}")
     print()
     print("Metadata:")
     
     # Display in order
     field_order = [
         'title', 'author', 'model', 'created', 'last_updated',
-        'status', 'category', 'description'
+        'status', 'description', 'chat_id', 'continues_from', 'continued_by'
     ]
     
     for field in field_order:
@@ -948,7 +985,7 @@ def show_success(session_path):
 # STEP 5: NEW SESSION WORKFLOW
 # =============================================================================
 
-def collect_new_session_metadata(session_id):
+def collect_new_session_metadata(session_id, author=None, model=None, chat_id="", continues_from=""):
     """
     Interactively collect metadata for a new session.
     
@@ -960,11 +997,11 @@ def collect_new_session_metadata(session_id):
     
     Workflow:
         1. Ask for title/topic
-        2. Ask for author (default: Resonance 7 Agent)
-        3. Ask if model is auto (default: yes)
+        2. Ask for author (default: Freebuff / Buffy)
+        3. Ask for model (default: DeepSeek V4.1 Flash Fast)
         4. Ask for status (default: Active)
         5. Ask for description (allow placeholder)
-        6. Generate timestamps
+        6. Generate local 24-hour timestamps
         7. Return complete metadata dict
     """
     metadata = {}
@@ -987,20 +1024,17 @@ def collect_new_session_metadata(session_id):
     show_section_header("Author")
     author = prompt_with_default(
         "Enter author name",
-        default_value="Resonance 7 Agent"
+        default_value=author or DEFAULT_AUTHOR
     )
     metadata['author'] = author
     
     # Model
     show_section_header("Model")
-    is_auto = prompt_yes_no("Is your model selection set to Auto?", default_yes=True)
-    
-    if is_auto:
-        metadata['model'] = "[model]"
-        print("✅ Model will be auto-detected by the agent")
-    else:
-        model_name = prompt_with_default("Enter model name manually")
-        metadata['model'] = model_name
+    model_name = prompt_with_default(
+        "Enter model name",
+        default_value=model or DEFAULT_MODEL
+    )
+    metadata['model'] = model_name
     
     # Status
     show_section_header("Status")
@@ -1024,16 +1058,19 @@ def collect_new_session_metadata(session_id):
     else:
         metadata['description'] = description
     
-    # Auto-generate timestamps and category
-    timestamp = get_utc_timestamp()
+    # Auto-generate timestamps
+    timestamp = get_local_timestamp()
     metadata['created'] = timestamp
     metadata['last_updated'] = timestamp
-    metadata['category'] = "Session Log"
+    if chat_id:
+        metadata['chat_id'] = chat_id
+    if continues_from:
+        metadata['continues_from'] = continues_from
     
     return metadata
 
 
-def create_new_session_workflow(sessions_dir, dry_run=False):
+def create_new_session_workflow(sessions_dir, dry_run=False, project=None, slug=None):
     """
     Complete workflow for creating a new session.
     
@@ -1064,21 +1101,27 @@ def create_new_session_workflow(sessions_dir, dry_run=False):
         
         # Extract topic from title
         topic = metadata['title'].replace(f"Session {session_id}: ", "")
+        project_name, slug_name = prompt_filename_parts(
+            topic,
+            default_project=project or detect_project_name(),
+            default_slug=slug or slugify_title(topic),
+        )
+        filename = build_session_filename(session_id, project_name, slug_name)
         
         # Confirm
-        if not confirm_metadata(metadata, session_id):
+        if not confirm_metadata(metadata, session_id, filename):
             print("\n❌ Cancelled by user")
             return 1
         
         # Dry run - skip file creation
         if dry_run:
             print("\n🔍 DRY RUN MODE")
-            print(f"Would create: sessions/current/{session_id}.md")
+            print(f"Would create: sessions/current/{filename}")
             print("No files were created.")
             return 0
         
         # Create the file
-        file_path = sessions_dir / f"{session_id}.md"
+        file_path = sessions_dir / filename
         
         success = create_session_file(file_path, metadata, session_id, topic)
         
@@ -1099,7 +1142,7 @@ def create_new_session_workflow(sessions_dir, dry_run=False):
         return 1
 
 
-def create_auto_session_workflow(sessions_dir, dry_run=False, assume_yes=False):
+def create_auto_session_workflow(sessions_dir, dry_run=False, assume_yes=False, project=None, slug=None, title=None, author=None, model=None, chat_id=None, continues_from=None):
     """
     Auto-create a session with all default/placeholder values.
     
@@ -1115,8 +1158,8 @@ def create_auto_session_workflow(sessions_dir, dry_run=False, assume_yes=False):
         1. Calculate next session number
         2. Generate metadata with all defaults:
            - Title: "Session {id}: [Topic/Project]"
-           - Author: "Resonance 7 Agent"
-           - Model: "[model]"
+           - Author: "Freebuff / Buffy"
+           - Model: "DeepSeek V4.1 Flash Fast"
            - Status: "Active"
            - Description: "[Brief description of session focus]"
         3. Create session file immediately
@@ -1126,24 +1169,33 @@ def create_auto_session_workflow(sessions_dir, dry_run=False, assume_yes=False):
         # Get next session ID
         session_id = calculate_next_session_number(sessions_dir)
         
-        # Generate metadata with all defaults
-        timestamp = get_utc_timestamp()
+        # Generate metadata with defaults (agent may override author/model via flags)
+        topic = (title or "").strip() or "[Topic/Project]"
+        project_part = sanitize_filename_part(project or detect_project_name(), DEFAULT_PROJECT, max_len=30)
+        slug_part = sanitize_filename_part(
+            slug or (slugify_title(topic) if title else DEFAULT_SLUG),
+            DEFAULT_SLUG,
+            max_len=40,
+        )
+        filename = build_session_filename(session_id, project_part, slug_part)
+        timestamp = get_local_timestamp()
         metadata = {
-            'title': f"Session {session_id}: [Topic/Project]",
-            'author': "Resonance 7 Agent",
-            'model': "[model]",
+            'title': f"Session {session_id}: {topic}",
+            'author': author or DEFAULT_AUTHOR,
+            'model': model or DEFAULT_MODEL,
             'created': timestamp,
             'last_updated': timestamp,
             'status': "Active",
-            'category': "Session Log",
             'description': "[Brief description of session focus]"
         }
-        
-        topic = "[Topic/Project]"
+        if chat_id:
+            metadata['chat_id'] = chat_id
+        if continues_from:
+            metadata['continues_from'] = continues_from
         
         # Show what we're creating
         show_section_header("Auto Create")
-        print(f"Creating session with all defaults: {session_id}.md")
+        print(f"Creating session with all defaults: {filename}")
         print()
         print("Complete YAML frontmatter preview:")
         print()
@@ -1163,12 +1215,12 @@ def create_auto_session_workflow(sessions_dir, dry_run=False, assume_yes=False):
         # Dry run - skip file creation
         if dry_run:
             print("\n🔍 DRY RUN MODE")
-            print(f"Would create: sessions/current/{session_id}.md")
+            print(f"Would create: sessions/current/{filename}")
             print("No files were created.")
             return 0
         
         # Create the file
-        file_path = sessions_dir / f"{session_id}.md"
+        file_path = sessions_dir / filename
         
         success = create_session_file(file_path, metadata, session_id, topic)
         
@@ -1203,18 +1255,18 @@ def select_session_to_continue(sessions_dir):
     Returns:
         tuple: (session_path, parsed_info) or (None, None) if cancelled
     
-    Shows recent sessions and lets user pick one or enter path manually.
+    Shows current sessions and lets the user pick one or enter a path manually.
     """
     show_section_header("Select Session to Continue")
     
-    # Get recent sessions (limit to 10)
+    # Get current sessions (limit to 10)
     files = get_session_files(sessions_dir)[:10]
     
     if not files:
         print("No sessions found in current/")
         return None, None
     
-    print("Recent sessions in current/:")
+    print("Current sessions (newest first):")
     print()
     for i, file_path in enumerate(files, 1):
         parsed = parse_session_filename(file_path.name)
@@ -1267,246 +1319,89 @@ def select_session_to_continue(sessions_dir):
             print("Please enter a valid number")
 
 
-def determine_next_part_number(session_path, parsed_info):
-    """
-    Determine the next part number for a continuation.
-    
-    Args:
-        session_path (Path): Path to session being continued
-        parsed_info (dict): Parsed session filename info
-    
-    Returns:
-        int: Next part number (2, 3, 4, etc.)
-    
-    Logic:
-        If file is "20251014-01.md" -> next is part 2
-        If file is "20251014-01_pt2.md" -> next is part 3
-    """
-    if parsed_info['part']:
-        # Already a part (e.g., pt2), increment
-        part_num = int(parsed_info['part'][2:])  # Extract number from "pt2"
-        return part_num + 1
-    else:
-        # Original file, next is part 2
-        return 2
-
-
-def rename_to_part1(session_path, parsed_info):
-    """
-    Rename a session file to add _pt1 suffix.
-    
-    Args:
-        session_path (Path): Current path (e.g., "20251014-01.md")
-        parsed_info (dict): Parsed filename info
-    
-    Returns:
-        Path: New path (e.g., "20251014-01_pt1.md")
-    
-    Only renames if file doesn't already have a part number.
-    """
-    if parsed_info['part']:
-        # Already has part number, no rename needed
-        return session_path
-    
-    # Generate new filename with _pt1
-    new_name = f"{parsed_info['date']}-{parsed_info['number']}_pt1.md"
-    new_path = session_path.parent / new_name
-    
-    # Rename the file
-    session_path.rename(new_path)
-    
-    return new_path
-
-
-def collect_continuation_metadata(session_id, previous_metadata):
-    """
-    Collect metadata for a continuation session.
-    
-    Args:
-        session_id (str): New session ID (e.g., "20251014-01_pt2")
-        previous_metadata (dict): Metadata from previous part
-    
-    Returns:
-        dict: Complete metadata dictionary
-    
-    Inherits: author, model, category
-    New: title (new subtitle), description, timestamps, status
-    """
+def collect_continuation_metadata(session_id, previous_metadata, previous_session_id):
+    """Collect metadata for a same-chat split session; previous log is not renamed."""
     metadata = {}
-    
-    # Show what we're continuing
     show_section_header("Continuation")
-    print(f"Continuing: {previous_metadata.get('title', 'Unknown')}")
+    print(f"Continuing from: {previous_metadata.get('title', 'Unknown')}")
     print(f"New session ID: {session_id}")
     print()
-    
-    # New title/subtitle
-    show_section_header("New Part Title")
+    show_section_header("New Focus Title")
     print("Original title:", previous_metadata.get('title', 'N/A'))
     print()
-    print("Enter new focus/subtitle for this part:")
+    print("Enter new focus/subtitle for this session:")
     print("Press Enter to keep the original title.")
     print()
-    
     new_subtitle = input("> ").strip()
-    
     if new_subtitle:
         metadata['title'] = f"Session {session_id}: {new_subtitle}"
     else:
-        # Extract original topic from previous title
         prev_title = previous_metadata.get('title', '')
-        if ': ' in prev_title:
-            topic = prev_title.split(': ', 1)[1]
-            # Remove any "Part X: " prefix from the topic
-            if topic.startswith('Part ') and ': ' in topic:
-                topic = topic.split(': ', 1)[1]
-            metadata['title'] = f"Session {session_id}: {topic}"
-        else:
-            metadata['title'] = f"Session {session_id}"
-    
-    # Inherit author, model, category
-    metadata['author'] = previous_metadata.get('author', 'Resonance 7 Agent')
-    metadata['model'] = previous_metadata.get('model', '[model]')
-    metadata['category'] = previous_metadata.get('category', 'Session Log')
-    
-    # New description
+        topic = prev_title.split(': ', 1)[1] if ': ' in prev_title else prev_title or 'Continuation'
+        metadata['title'] = f"Session {session_id}: {topic}"
+
+    metadata['author'] = previous_metadata.get('author') or DEFAULT_AUTHOR
+    metadata['model'] = previous_metadata.get('model') or DEFAULT_MODEL
+    if previous_metadata.get('chat_id'):
+        metadata['chat_id'] = previous_metadata['chat_id']
+    metadata['continues_from'] = previous_session_id
+
     show_section_header("Description")
-    print("Enter brief description for this part:")
+    print("Enter brief description for this session:")
     print("Press Enter to use placeholder for agent to fill in later.")
     print()
-    
     description = input("> ").strip()
-    
-    if not description:
-        metadata['description'] = "[Brief description of session focus]"
-        print("✅ Description placeholder set for agent completion")
-    else:
-        metadata['description'] = description
-    
-    # Status always starts as Active for new parts
+    metadata['description'] = description or "[Brief description of session focus]"
     metadata['status'] = "Active"
-    
-    # Generate timestamps
-    timestamp = get_utc_timestamp()
+    timestamp = get_local_timestamp()
     metadata['created'] = timestamp
     metadata['last_updated'] = timestamp
-    
     return metadata
 
 
 def create_continuation_workflow(sessions_dir, dry_run=False):
-    """
-    Complete workflow for continuing an existing session.
-    
-    Args:
-        sessions_dir (Path): Path to sessions/current/
-        dry_run (bool): If True, don't actually modify files
-    
-    Returns:
-        int: 0 for success, 1 for cancellation/error
-    
-    Workflow:
-        1. User selects session to continue
-        2. Check if it already has a continuation (error if so)
-        3. Determine next part number
-        4. Rename original to _pt1 (if needed)
-        5. Collect metadata for new part
-        6. Update previous part with next_part field
-        7. Update previous part status to "Completed" if Active/Handoff
-        8. Create new part with previous_part field
-        9. Show success
-    """
+    """Create a new linked session for the same chat; never rename or alter the prior log."""
     try:
-        # Select session
         session_path, parsed_info = select_session_to_continue(sessions_dir)
-        
         if not session_path:
             print("\n❌ Cancelled by user")
             return 1
-        
-        # Parse metadata from selected session
         previous_metadata = parse_yaml_frontmatter(session_path)
-        
         if not previous_metadata:
             print(f"\n❌ Could not read metadata from {session_path.name}")
             return 1
-        
-        # Check if this session already has a continuation
-        if 'next_part' in previous_metadata:
-            print(f"\n❌ Error: {session_path.name} already has a continuation")
-            print(f"   Next part: {previous_metadata['next_part']}")
-            print(f"\n💡 To create Part 3, select Part 2 instead.")
-            return 1
-        
-        # Determine next part number
-        next_part_num = determine_next_part_number(session_path, parsed_info)
-        
-        # Generate new session ID
-        base_id = f"{parsed_info['date']}-{parsed_info['number']}"
-        new_session_id = f"{base_id}_pt{next_part_num}"
-        
-        # Rename original to _pt1 if needed
-        if not dry_run and not parsed_info['part']:
-            print(f"\n📝 Renaming {session_path.name} → {base_id}_pt1.md")
-            session_path = rename_to_part1(session_path, parsed_info)
-            print(f"✅ Renamed to: {session_path.name}")
-        elif dry_run and not parsed_info['part']:
-            print(f"\n🔍 DRY RUN: Would rename {session_path.name} → {base_id}_pt1.md")
-            # Update session_path for dry run consistency
-            session_path = session_path.parent / f"{base_id}_pt1.md"
-        
-        # Collect metadata for new part
-        new_metadata = collect_continuation_metadata(new_session_id, previous_metadata)
-        
-        # Add continuation fields
-        new_metadata['previous_part'] = session_path.name
-        
-        # Extract topic from title
+        previous_session_id = session_id_from_filename(session_path.name)
+        new_session_id = calculate_next_session_number(sessions_dir)
+        new_metadata = collect_continuation_metadata(new_session_id, previous_metadata, previous_session_id)
         topic = new_metadata['title'].replace(f"Session {new_session_id}: ", "")
-        
-        # Confirm
-        if not confirm_metadata(new_metadata, new_session_id):
+        default_project = parsed_info.get('project') if parsed_info else None
+        default_slug = slugify_title(topic)
+        project_name, slug_name = prompt_filename_parts(
+            topic,
+            default_project=default_project or detect_project_name(),
+            default_slug=default_slug,
+        )
+        filename = build_session_filename(new_session_id, project_name, slug_name)
+        if not confirm_metadata(new_metadata, new_session_id, filename):
             print("\n❌ Cancelled by user")
-            # If we renamed in non-dry-run, we should rename back
-            # For simplicity, we'll note this as a limitation
             return 1
-        
-        # Dry run - skip file operations
         if dry_run:
             print("\n🔍 DRY RUN MODE")
-            print(f"Would update {session_path.name}:")
-            print(f"  - Add next_part: {new_session_id}.md")
-            print(f"  - Update status: Completed")
-            print(f"\nWould create: sessions/current/{new_session_id}.md")
-            print(f"  - With previous_part: {session_path.name}")
-            print("\nNo files were created or modified.")
+            print(f"Would create: sessions/current/{filename}")
+            print(f"  - continues_from: {previous_session_id}")
+            print(f"  - chat_id: {new_metadata.get('chat_id', '')}")
+            print("Previous log would remain untouched.")
+            print("No files were created or modified.")
             return 0
-        
-        # Update previous part
-        # Add next_part field
-        update_yaml_field(session_path, 'next_part', f"{new_session_id}.md")
-        
-        # Update status if Active or Handoff
-        prev_status = previous_metadata.get('status', '')
-        if prev_status in ['Active', 'Handoff']:
-            update_yaml_field(session_path, 'status', 'Completed')
-            print(f"✅ Updated {session_path.name} status: {prev_status} → Completed")
-        
-        print(f"✅ Updated {session_path.name} with next_part field")
-        
-        # Create new part
-        new_file_path = sessions_dir / f"{new_session_id}.md"
-        
+        new_file_path = sessions_dir / filename
         success = create_session_file(new_file_path, new_metadata, new_session_id, topic)
-        
         if success:
             show_success(new_file_path)
-            print(f"🔗 Linked to previous part: {session_path.name}")
+            print(f"🔗 Continues from: {session_path.name} ({previous_session_id})")
+            print("Previous log left unchanged; add continued_by there if appropriate.")
             return 0
-        else:
-            print(f"\n❌ Failed to create continuation file")
-            return 1
-            
+        print("\n❌ Failed to create continuation file")
+        return 1
     except KeyboardInterrupt:
         print("\n\n❌ Cancelled by user (Ctrl+C)")
         return 1
@@ -1523,35 +1418,33 @@ def create_continuation_workflow(sessions_dir, dry_run=False):
 
 def initialize_pruning_paths():
     """Initialize the path configuration for pruning."""
-    global SESSIONS_ROOT, CURRENT_DIR, RECENT_DIR, ARCHIVE_DIR
+    global SESSIONS_ROOT, CURRENT_DIR, ARCHIVE_DIR
     current = find_sessions_directory()
     SESSIONS_ROOT = current.parent
     CURRENT_DIR = current
-    RECENT_DIR = SESSIONS_ROOT / "recent"
     ARCHIVE_DIR = SESSIONS_ROOT / "archived"
 
+
 def check_pruning_directories() -> bool:
-    """Check if required directories exist for pruning."""
+    """Check and create the current/ and archived/ directories."""
     log("Checking directory structure...")
-    
+
     if not SESSIONS_ROOT.exists():
         error(f"Sessions root directory not found: {SESSIONS_ROOT}")
         return False
-    
+
     if not CURRENT_DIR.exists():
         error(f"Current sessions directory not found: {CURRENT_DIR}")
         return False
-    
-    # Create directories if they don't exist
-    RECENT_DIR.mkdir(parents=True, exist_ok=True)
+
     ARCHIVE_DIR.mkdir(parents=True, exist_ok=True)
-    
     success("Directory structure verified")
     return True
 
+
 def extract_session_date(filename: str) -> Optional[datetime]:
-    """Extract date from filename (format: YYYYMMDD-NN.md)."""
-    match = re.match(r'^(\d{8})-(\d{2})\.md$', filename)
+    """Extract date from filename (format: YYYYMMDD-NN[_project_slug].md)."""
+    match = re.match(r'^(\d{8})-(\d{2})(?:[_\.]|$)', filename)
     if match:
         date_part = match.group(1)
         year = int(date_part[:4])
@@ -1563,311 +1456,105 @@ def extract_session_date(filename: str) -> Optional[datetime]:
             return None
     return None
 
-def get_session_status(file_path: Path) -> Optional[str]:
-    """Extract status from YAML frontmatter of session file."""
-    try:
-        with open(file_path, 'r', encoding='utf-8') as f:
-            content = f.read()
-        
-        # Find YAML frontmatter between --- markers
-        yaml_match = re.match(r'^---\s*\n(.*?)\n---\s*\n', content, re.DOTALL)
-        if yaml_match:
-            yaml_content = yaml_match.group(1)
-            try:
-                # Parse YAML manually (no external dependencies)
-                metadata = {}
-                for line in yaml_content.split('\n'):
-                    line = line.strip()
-                    if not line or line.startswith('#'):
-                        continue
-                    if ':' in line:
-                        key, value = line.split(':', 1)
-                        key = key.strip()
-                        value = value.strip()
-                        # Remove quotes if present
-                        if value.startswith('"') and value.endswith('"'):
-                            value = value[1:-1]
-                        elif value.startswith("'") and value.endswith("'"):
-                            value = value[1:-1]
-                        metadata[key] = value
-                return metadata.get('status')
-            except Exception as e:
-                warning(f"Failed to parse YAML in {file_path.name}: {e}")
-                return None
-        else:
-            warning(f"No YAML frontmatter found in {file_path.name}")
-            return None
-    except Exception as e:
-        warning(f"Failed to read {file_path.name}: {e}")
-        return None
 
-def update_session_status(file_path: Path, new_status: str) -> bool:
-    """Update status in YAML frontmatter of session file."""
-    try:
-        with open(file_path, 'r', encoding='utf-8') as f:
-            content = f.read()
-        
-        # Find YAML frontmatter between --- markers
-        yaml_match = re.match(r'^---\s*\n(.*?)\n---\s*\n', content, re.DOTALL)
-        if not yaml_match:
-            warning(f"No YAML frontmatter found in {file_path.name}")
-            return False
-        
-        yaml_content = yaml_match.group(1)
-        try:
-            # Parse YAML manually (no external dependencies)
-            metadata = {}
-            for line in yaml_content.split('\n'):
-                line = line.strip()
-                if not line or line.startswith('#'):
-                    continue
-                if ':' in line:
-                    key, value = line.split(':', 1)
-                    key = key.strip()
-                    value = value.strip()
-                    # Remove quotes if present
-                    if value.startswith('"') and value.endswith('"'):
-                        value = value[1:-1]
-                    elif value.startswith("'") and value.endswith("'"):
-                        value = value[1:-1]
-                    metadata[key] = value
-        except Exception as e:
-            warning(f"Failed to parse YAML in {file_path.name}: {e}")
-            return False
-        
-        # Update status
-        metadata['status'] = new_status
-        
-        # Reconstruct YAML frontmatter manually
-        new_yaml_lines = ['---']
-        for key, value in metadata.items():
-            if any(char in str(value) for char in [':', '#', '[', ']', '{', '}']) or ' ' in str(value):
-                new_yaml_lines.append(f'{key}: "{value}"')
-            else:
-                new_yaml_lines.append(f'{key}: {value}')
-        new_yaml_lines.append('---')
-        new_yaml = '\n'.join(new_yaml_lines)
-        
-        # Replace the YAML section in the content
-        new_content = re.sub(
-            r'^---\s*\n.*?\n---\s*\n',
-            f'{new_yaml}\n\n',
-            content,
-            flags=re.DOTALL,
-            count=1
-        )
-        
-        # Write back to file
-        with open(file_path, 'w', encoding='utf-8') as f:
-            f.write(new_content)
-        
-        return True
-    except Exception as e:
-        warning(f"Failed to update status in {file_path.name}: {e}")
-        return False
+def upsert_zip_member(archive_zip_path: Path, file_path: Path, member_name: str) -> bool:
+    """Add or update one member in a monthly zip archive; returns True if written."""
+    archive_zip_path.parent.mkdir(parents=True, exist_ok=True)
+    payload = file_path.read_bytes()
+    entries = []
+    if archive_zip_path.exists():
+        with zipfile.ZipFile(archive_zip_path, 'r') as existing:
+            for info in existing.infolist():
+                data = existing.read(info.filename)
+                if info.filename == member_name and data == payload:
+                    return False
+                if info.filename != member_name:
+                    entries.append((info.filename, data))
+    entries.append((member_name, payload))
+    tmp_path = archive_zip_path.with_name(archive_zip_path.name + ".tmp")
+    with zipfile.ZipFile(tmp_path, 'w', zipfile.ZIP_DEFLATED) as archive:
+        for name, data in entries:
+            archive.writestr(name, data)
+    os.replace(tmp_path, archive_zip_path)
+    return True
 
-def update_session_status_if_needed(file_path: Path, dry_run: bool = False) -> bool:
-    """Update session status to appropriate 'Completed' variant if needed."""
-    current_status = get_session_status(file_path)
-    
-    if current_status is None:
-        warning(f"Could not determine status for {file_path.name}, skipping status update")
+
+def archive_file_to_monthly_zip(file_path: Path, dry_run: bool = False) -> bool:
+    """Archive one current/ session into its YYYY-MM.zip."""
+    session_date = extract_session_date(file_path.name)
+    if not session_date:
+        warning(f"Could not parse session date from {file_path.name}; skipping archive")
         return False
-    
-    # If already has a completed status, don't change it
-    if current_status in ["Completed (Agent)", "Completed (Auto)"]:
-        return True
-    
-    # Determine appropriate status
-    if current_status == "Completed":
-        new_status = "Completed (Agent)"
-    else:
-        new_status = "Completed (Auto)"
-    
+    archive_zip = ARCHIVE_DIR / f"{session_date.strftime('%Y-%m')}.zip"
     if dry_run:
-        log(f"DRY RUN: Would update status in {file_path.name} from '{current_status}' to '{new_status}'")
+        log(f"DRY RUN: Would add/update {file_path.name} in archived/{archive_zip.name}")
         return True
-    else:
-        if update_session_status(file_path, new_status):
-            log(f"Updated status in {file_path.name}: '{current_status}' -> '{new_status}'")
-            return True
-        else:
-            warning(f"Failed to update status in {file_path.name}")
-            return False
+    changed = upsert_zip_member(archive_zip, file_path, file_path.name)
+    if changed:
+        log(f"Archived: {file_path.name} -> archived/{archive_zip.name}")
+    return True
 
-def move_old_sessions(dry_run: bool = False) -> int:
-    """Move sessions older than 7 days from current/ to recent/."""
-    log("Checking for sessions older than 7 days...")
-    
-    moved_count = 0
-    current_date = datetime.now()
-    seven_days_ago = current_date - timedelta(days=7)
-    
-    # Find all .md files in current/ directory
-    for file_path in CURRENT_DIR.glob("*.md"):
-        filename = file_path.name
-        session_date = extract_session_date(filename)
-        
-        if session_date and session_date < seven_days_ago:
-            # Update status before moving
-            update_session_status_if_needed(file_path, dry_run)
-            
-            target_file = RECENT_DIR / filename
-            
-            # Check if file already exists in recent/
-            if target_file.exists():
-                warning(f"File already exists in recent/: {filename}")
-                timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
-                backup_name = f"{filename[:-3]}_{timestamp}.md"
-                target_file = RECENT_DIR / backup_name
-            
-            if dry_run:
-                log(f"DRY RUN: Would copy {filename} -> {target_file}")
-                log(f"DRY RUN: Would delete {filename} from current/ after validation")
-            else:
-                # Copy file first
-                shutil.copy2(file_path, target_file)
-                log(f"Copied: {filename} -> recent/")
-                
-                # Verify copy was successful
-                if target_file.exists() and target_file.stat().st_size == file_path.stat().st_size:
-                    # Delete original only after successful copy verification
-                    file_path.unlink()
-                    log(f"Deleted: {filename} from current/ (copy verified)")
-                else:
-                    error(f"Copy verification failed for {filename}")
-                    # Clean up failed copy
-                    target_file.unlink(missing_ok=True)
-                    continue
-                
-            moved_count += 1
-    
-    if moved_count == 0:
-        log("No sessions older than 7 days found")
+
+def copy_to_monthly_archives(dry_run: bool = False) -> int:
+    """Archive all current/ session files into archived/YYYY-MM.zip files."""
+    log("Archiving current sessions into monthly zips...")
+    archived_count = 0
+    for file_path in sorted(CURRENT_DIR.glob("*.md")):
+        if archive_file_to_monthly_zip(file_path, dry_run):
+            archived_count += 1
+    if archived_count == 0:
+        log("No sessions found to archive")
+    elif dry_run:
+        log(f"DRY RUN: Would archive {archived_count} session(s)")
     else:
+        success(f"Checked/archived {archived_count} session(s)")
+    return archived_count
+
+
+def archive_old_sessions(dry_run: bool = False) -> int:
+    """Archive and remove current/ sessions older than CURRENT_RETENTION_DAYS (60 days)."""
+    log(f"Checking for sessions older than {CURRENT_RETENTION_DAYS} days...")
+    cutoff_date = (datetime.now() - timedelta(days=CURRENT_RETENTION_DAYS)).date()
+    old_files = []
+    for file_path in CURRENT_DIR.glob("*.md"):
+        session_date = extract_session_date(file_path.name)
+        if session_date and session_date.date() < cutoff_date:
+            old_files.append(file_path)
+
+    if not old_files:
+        log(f"No sessions older than {CURRENT_RETENTION_DAYS} days found")
+        return 0
+
+    moved_count = 0
+    for file_path in sorted(old_files, key=lambda p: p.name):
+        # Archiving never rewrites status: status is owned by the log's agent/user.
+        if not archive_file_to_monthly_zip(file_path, dry_run):
+            continue
         if dry_run:
-            log(f"DRY RUN: Would move {moved_count} session(s) to recent/")
+            log(f"DRY RUN: Would remove {file_path.name} from current/")
         else:
-            success(f"Moved {moved_count} session(s) to recent/")
-    
+            session_date = extract_session_date(file_path.name)
+            archive_zip = ARCHIVE_DIR / f"{session_date.strftime('%Y-%m')}.zip"
+            try:
+                with zipfile.ZipFile(archive_zip, 'r') as archive:
+                    if file_path.name not in archive.namelist():
+                        error(f"Archive verification failed for {file_path.name}; keeping current copy")
+                        continue
+                file_path.unlink()
+                log(f"Removed from current/: {file_path.name} (archived)")
+            except Exception as e:
+                error(f"Failed to archive/remove {file_path.name}: {e}")
+                continue
+        moved_count += 1
+
+    if moved_count == 0:
+        log("No sessions older than cutoff found")
+    elif dry_run:
+        log(f"DRY RUN: Would archive and remove {moved_count} session(s) from current/")
+    else:
+        success(f"Archived and removed {moved_count} session(s) from current/")
     return moved_count
 
-def copy_to_monthly_archives(dry_run: bool = False) -> None:
-    """Copy all files from current/ and recent/ to archived/ in YYYY-MM.zip format."""
-    log("Copying all files to archived/ in monthly zip archives...")
-    
-    # Get all unique year-month combinations from current/ and recent/ files
-    year_months = set()
-    
-    for source_dir in [CURRENT_DIR, RECENT_DIR]:
-        for file_path in source_dir.glob("*.md"):
-            session_date = extract_session_date(file_path.name)
-            if session_date:
-                year_month = session_date.replace(day=1)
-                year_months.add(year_month)
-    
-    if not year_months:
-        log("No sessions found to archive")
-        return
-    
-    # Sort year-months and process each month
-    sorted_year_months = sorted(year_months)
-    
-    for target_year_month in sorted_year_months:
-        archive_zip_name = f"{target_year_month.strftime('%Y-%m')}.zip"
-        archive_zip_path = ARCHIVE_DIR / archive_zip_name
-        
-        log(f"Processing {target_year_month.strftime('%Y-%m')}...")
-        
-        files_to_archive = []
-        
-        # Collect files from current/ and recent/ for the target month
-        for source_dir in [CURRENT_DIR, RECENT_DIR]:
-            for file_path in source_dir.glob("*.md"):
-                session_date = extract_session_date(file_path.name)
-                if session_date and session_date.year == target_year_month.year and session_date.month == target_year_month.month:
-                    files_to_archive.append(file_path)
-        
-        if not files_to_archive:
-            log(f"No files found for month: {target_year_month.strftime('%Y-%m')}")
-            continue
-        
-        if dry_run:
-            log(f"DRY RUN: Would create {archive_zip_name} with {len(files_to_archive)} files")
-            for file_path in files_to_archive:
-                log(f"DRY RUN: Would add {file_path.name} to {archive_zip_name}")
-        else:
-            try:
-                # Create or update zip archive
-                with zipfile.ZipFile(archive_zip_path, 'a', zipfile.ZIP_DEFLATED) as zipf:
-                    for file_path in files_to_archive:
-                        # Check if file already exists in zip
-                        if file_path.name in zipf.namelist():
-                            log(f"File already exists in archive: {file_path.name}")
-                            continue
-                        
-                        # Add file to zip
-                        zipf.write(file_path, file_path.name)
-                        log(f"Added: {file_path.name} to {archive_zip_name}")
-                
-                success(f"Created/updated {archive_zip_name} with {len(files_to_archive)} files")
-            except Exception as e:
-                error(f"Failed to create archive {archive_zip_name}: {e}")
-    
-    if not sorted_year_months:
-        log("No months found for archiving")
-
-def cleanup_old_sessions(dry_run: bool = False) -> None:
-    """Ask user if they want to delete sessions older than 90 days from recent/ after confirming they're backed up."""
-    log("Checking for sessions older than 90 days in recent/...")
-    
-    current_date = datetime.now()
-    ninety_days_ago = current_date - timedelta(days=90)
-    
-    # Find files older than 90 days in recent/
-    old_files = []
-    
-    for file_path in RECENT_DIR.glob("*.md"):
-        session_date = extract_session_date(file_path.name)
-        if session_date and session_date < ninety_days_ago:
-            old_files.append((file_path, session_date))
-    
-    if not old_files:
-        log("No sessions older than 90 days found in recent/")
-        return
-    
-    # Sort by date
-    old_files.sort(key=lambda x: x[1])
-    
-    log(f"Found {len(old_files)} sessions older than 90 days:")
-    for file_path, session_date in old_files:
-        log(f"  - {file_path.name} ({session_date.strftime('%Y-%m-%d')})")
-    
-    if dry_run:
-        log("DRY RUN: Would ask user if they want to delete these files")
-        return
-    
-    # Ask user for confirmation
-    print(f"\n{Colors.YELLOW}WARNING:{Colors.NC} Found {len(old_files)} sessions older than 90 days in recent/")
-    print("These files have been copied to archived/ folders. Do you want to delete them from recent/?")
-    print("This will free up space but remove them from the recent/ directory.")
-    
-    response = input("Delete old sessions from recent/? (y/N): ").strip().lower()
-    
-    if response in ['y', 'yes']:
-        deleted_count = 0
-        for file_path, session_date in old_files:
-            try:
-                file_path.unlink()
-                log(f"Deleted: {file_path.name} (90+ days old)")
-                deleted_count += 1
-            except Exception as e:
-                error(f"Failed to delete {file_path.name}: {e}")
-        
-        if deleted_count > 0:
-            success(f"Deleted {deleted_count} old sessions from recent/")
-    else:
-        log("User chose not to delete old sessions from recent/")
 
 def show_pruning_menu():
     """Display menu for pruning options."""
@@ -1877,68 +1564,39 @@ def show_pruning_menu():
     print()
     print("What would you like to do?")
     print()
-    print("1. Move old sessions (7+ days)")
-    print("2. Create monthly archives")
-    print("3. Cleanup old sessions (90+ days)")
-    print("4. Full maintenance (all steps)")
-    print("5. Cancel")
+    print("1. Archive current sessions to monthly zips")
+    print(f"2. Archive and remove sessions older than {CURRENT_RETENTION_DAYS} days")
+    print("3. Full maintenance (archive all + age prune)")
+    print("4. Cancel")
     print()
-    
+
     while True:
-        choice = input("Choice [1-5]: ").strip()
-        if choice in ['1', '2', '3', '4', '5']:
+        choice = input("Choice [1-4]: ").strip()
+        if choice in ['1', '2', '3', '4']:
             return int(choice)
-        print("Invalid choice. Please enter 1, 2, 3, 4, or 5.")
+        print("Invalid choice. Please enter 1, 2, 3, or 4.")
+
 
 def prune_sessions_workflow(sessions_dir, dry_run=False):
-    """
-    Complete workflow for pruning sessions.
-    
-    Args:
-        sessions_dir (Path): Path to sessions/current/
-        dry_run (bool): If True, don't actually modify files
-    
-    Returns:
-        int: 0 for success, 1 for error
-    """
+    """Complete workflow for pruning sessions."""
     try:
-        # Initialize pruning paths
         initialize_pruning_paths()
-        
         if not check_pruning_directories():
             return 1
-        
-        # Show pruning menu
         choice = show_pruning_menu()
-        
         if choice == 1:
-            # Move old sessions
-            move_old_sessions(dry_run)
-            
+            copy_to_monthly_archives(dry_run)
         elif choice == 2:
-            # Create monthly archives
-            copy_to_monthly_archives(dry_run)
-            
+            archive_old_sessions(dry_run)
         elif choice == 3:
-            # Cleanup old sessions
-            cleanup_old_sessions(dry_run)
-            
-        elif choice == 4:
-            # Full maintenance
             log("Starting full session maintenance...")
-            move_old_sessions(dry_run)
             copy_to_monthly_archives(dry_run)
-            if not dry_run:
-                cleanup_old_sessions(dry_run)
+            archive_old_sessions(dry_run)
             success("Full maintenance completed")
-            
         else:
-            # Cancel
             print("\nPruning cancelled")
             return 0
-        
         return 0
-        
     except KeyboardInterrupt:
         print("\n\nERROR: Cancelled by user (Ctrl+C)")
         return 1
@@ -1947,6 +1605,7 @@ def prune_sessions_workflow(sessions_dir, dry_run=False):
         import traceback
         traceback.print_exc()
         return 1
+
 
 # =============================================================================
 # STEP 8: SESSION LOG INGEST
@@ -2010,7 +1669,7 @@ def ingest_session_logs_workflow(
     Uses section header and log/success format to match session pruning.
     """
     show_section_header("Session Log Ingest")
-    scope = "current/, recent/ (archives skipped)" if no_archives else "current/, recent/, archived/"
+    scope = "current/ (archives skipped)" if no_archives else "current/, archived/"
     if dry_run:
         log(f"DRY RUN: Would update session_logs.db from {scope}...")
     else:
@@ -2055,7 +1714,7 @@ Examples:
   %(prog)s                    # Interactive mode - session management menu
   %(prog)s --dry-run          # Test run without making changes
   %(prog)s --prune            # Go directly to pruning menu
-  %(prog)s --ingest           # Update session_logs.db from current/recent/archived
+  %(prog)s --ingest           # Update session_logs.db from current/ and archived/
   %(prog)s --auto --dry-run   # Unattended preview: no menu, no prompts
   %(prog)s --check-template   # Verify the hardcoded template body matches the template file
   %(prog)s --help             # Show this help message
@@ -2079,7 +1738,7 @@ For more information, see: library/templates/session_template.md
     parser.add_argument(
         '--ingest',
         action='store_true',
-        help='Run session log ingest to update session_logs.db (current, recent, archived)'
+        help='Run session log ingest to update session_logs.db (current and archived)'
     )
     
     parser.add_argument(
@@ -2093,6 +1752,14 @@ For more information, see: library/templates/session_template.md
         action='store_true',
         help='Skip the interactive menu and auto-create a session with defaults; assumes yes to the confirmation prompt (combine with --dry-run for an unattended preview)'
     )
+
+    parser.add_argument('--title', help='With --auto: session topic/title')
+    parser.add_argument('--project', help='With --auto: project folder name (or workspace) for the filename')
+    parser.add_argument('--slug', help='With --auto: short lowercase topic/task slug for the filename')
+    parser.add_argument('--author', help='With --auto: agent identity (default: Freebuff / Buffy)')
+    parser.add_argument('--model', help='With --auto: model identifier (default: DeepSeek V4.1 Flash Fast)')
+    parser.add_argument('--chat-id', dest='chat_id', help='With --auto: literal chat identifier for split logs')
+    parser.add_argument('--continues-from', dest='continues_from', help='With --auto: prior session ID for a same-chat split')
 
     parser.add_argument(
         '--check-template',
@@ -2171,7 +1838,16 @@ def main():
         # Non-interactive create (skip the menu when --auto is given)
         if args.auto:
             return create_auto_session_workflow(
-                sessions_dir, dry_run=args.dry_run, assume_yes=True
+                sessions_dir,
+                dry_run=args.dry_run,
+                assume_yes=True,
+                project=args.project,
+                slug=args.slug,
+                title=args.title,
+                author=args.author,
+                model=args.model,
+                chat_id=args.chat_id,
+                continues_from=args.continues_from,
             )
 
         # Show menu

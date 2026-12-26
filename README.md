@@ -139,8 +139,7 @@ Resonance7/
 │   │   ├── languages/
 │   │   └── wikis/
 │   ├── sessions/                     # runtime log dirs; README tracked
-│   │   ├── current/                  # local - active session .md files
-│   │   ├── recent/                   # local
+│   │   ├── current/                  # local - active session .md files (60-day window)
 │   │   ├── archived/                 # local - monthly .zip archives
 │   │   └── README.md
 │   ├── templates/                    # tracked - copy/edit templates

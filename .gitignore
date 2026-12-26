@@ -29,7 +29,6 @@ library/docs/**
 
 library/sessions/archived/**
 library/sessions/current/**
-library/sessions/recent/**
 !library/sessions/README.md
 
 
@@ -71,6 +70,12 @@ library/databases/**
 # =============================================================================
 
 projects/*.code-workspace
+
+# Local project trees and lifecycle folders are machine-specific and never tracked.
+projects/current/
+projects/recent/
+projects/archived/
+projects/README.md
 
 
 # =============================================================================
@@ -153,3 +158,10 @@ yarn-error.log*
 *.temp
 *.bak
 *.backup
+
+# =============================================================================
+# Local-only files
+# =============================================================================
+.agents/skills/mtg-deck-count/count_mtg_deck.py
+.agents/skills/mtg-deck-count/install_count_mtg_deck.py
+.agents/skills/mtg-deck-count/SKILL.md
